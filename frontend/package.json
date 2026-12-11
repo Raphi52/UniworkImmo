@@ -1,0 +1,30 @@
+{
+  "name": "uniwork-immo-frontend",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Interface Uniwork Immo : carte, filtres, liste classée, fiche parcelle, couverture, export.",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "node scripts/next-prod.mjs build",
+    "start": "node scripts/next-prod.mjs start --hostname 127.0.0.1 --port 3000",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "test:e2e": "playwright test",
+    "captures": "playwright test --project=captures"
+  },
+  "dependencies": {
+    "maplibre-gl": "5.24.1",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.5.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -8,11 +8,15 @@ constructibilité).
 from __future__ import annotations
 
 import json
+import re
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy import Connection, text
 
 from app.recherche import POIDS_DEFAUT, criteres_connus, version_donnees
+from scoring.note import calculer_note
+from scoring.poids import JeuDePoids
 
 SQL_PARCELLE = """
 SELECT p.id, p.code_insee, co.nom AS commune, p.prefixe, p.section, p.numero, p.contenance_m2, p.surface_geom_m2,
@@ -93,13 +97,43 @@ def _contrainte(l: Any) -> dict[str, Any]:
             "etat": l.etat, "date_source": l.date_source}
 
 
-def _verdict(p: Any, comp: dict, zones: list[dict], risques: list[dict], servitudes: list[dict],
-             bati: dict, ventes: dict, criteres: dict[str, bool]) -> list[str]:
+PENALITE = re.compile(r"pénalité de [0-9]+(?:[.,][0-9]+)? points")
+
+
+def _reponderer(note: float, comp: dict, detail: list[dict], poids: JeuDePoids) -> tuple[float, list[dict]]:
+    """Note et détail sous un autre jeu de poids, depuis les composantes stockées (formule de ``scoring.note``).
+
+    Seules la pondération, les points et la pénalité des critères INCONNUS changent : l'état, la
+    valeur, le score, la source et la date de chaque ligne restent ceux calculés à l'import.
+    """
+    if poids is POIDS_DEFAUT:
+        return note, detail
+    lignes = []
+    for d in detail:
+        cle = d.get("critere")
+        if cle not in poids.ponderations:
+            lignes.append(d)
+            continue
+        if d.get("etat") == "inconnu":
+            points = -poids.penalite_inconnu
+            libelle = PENALITE.sub(f"pénalité de {poids.penalite_inconnu.normalize():f} points", d.get("libelle") or "")
+        else:
+            points = (poids.ponderations[cle] * Decimal(str(d.get("score") or 0))).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP)
+            libelle = d.get("libelle")
+        lignes.append({**d, "ponderation": float(poids.ponderations[cle]), "points": float(points),
+                       "libelle": libelle})
+    return float(calculer_note(comp, poids)), lignes
+
+
+def _verdict(p: Any, note_valeur: float | None, poids: JeuDePoids, comp: dict, zones: list[dict],
+             risques: list[dict], servitudes: list[dict], bati: dict, ventes: dict,
+             criteres: dict[str, bool]) -> list[str]:
     def etat(cle: str) -> str:
         return (comp.get(cle) or {}).get("etat") or "inconnu"
 
     # 1. Intérêt : note, surface et zonage.
-    note = f"Note {float(p.note):.1f}/100 ({POIDS_DEFAUT.version})" if p.note is not None else "Note non calculée"
+    note = f"Note {note_valeur:.1f}/100 ({poids.version})" if note_valeur is not None else "Note non calculée"
     surface = f"{p.contenance_m2} m² cadastraux" if p.contenance_m2 is not None else "surface cadastrale inconnue"
     recouvrements = [z for z in zones if z["etat"] == "recouvrement"]
     if etat("surface_utile") == "inconnu":
@@ -148,7 +182,8 @@ def _verdict(p: Any, comp: dict, zones: list[dict], risques: list[dict], servitu
     return [ligne1, ligne2, ligne3]
 
 
-def lire_fiche(conn: Connection, parcelle_id: str) -> dict[str, Any] | None:
+def lire_fiche(conn: Connection, parcelle_id: str, poids: JeuDePoids = POIDS_DEFAUT) -> dict[str, Any] | None:
+    """``poids`` : jeu de poids actif (``defaut-v1`` par défaut) ; la note et son détail suivent ce jeu."""
     p = conn.execute(text(SQL_PARCELLE), {"id": parcelle_id, "pv": POIDS_DEFAUT.version}).first()
     if p is None:
         return None
@@ -186,9 +221,12 @@ def lire_fiche(conn: Connection, parcelle_id: str) -> dict[str, Any] | None:
     su = (comp.get("surface_utile") or {})
     zonage_connu = su.get("etat", "inconnu") != "inconnu"
     detail = p.detail if isinstance(p.detail, list) else json.loads(p.detail or "[]")
+    note_valeur: float | None = None
+    if p.note is not None:
+        note_valeur, detail = _reponderer(float(p.note), comp, detail, poids)
     return {
         "id": p.id,
-        "verdict": _verdict(p, comp, zones, risques, servitudes, bati, ventes, criteres),
+        "verdict": _verdict(p, note_valeur, poids, comp, zones, risques, servitudes, bati, ventes, criteres),
         "reference": {"code_insee": p.code_insee, "commune": p.commune, "prefixe": p.prefixe, "section": p.section,
                       "numero": p.numero},
         "surfaces": {"contenance_m2": p.contenance_m2, "surface_geom_m2": _f(p.surface_geom_m2),
@@ -196,11 +234,11 @@ def lire_fiche(conn: Connection, parcelle_id: str) -> dict[str, Any] | None:
                      "part_u_au_pct": round(min(100.0, part_u_au), 1) if zonage_connu else None},
         "zones": zones, "risques": risques, "servitudes": servitudes, "prescriptions": prescriptions,
         "bati": bati, "ventes": ventes,
-        "note": None if p.note is None else {
-            "valeur": float(p.note), "poids_version": POIDS_DEFAUT.version, "calcule_le": p.calcule_le,
+        "note": None if note_valeur is None else {
+            "valeur": note_valeur, "poids_version": poids.version, "calcule_le": p.calcule_le,
             "detail": [{**d, "versions": d.get("versions") or [], "source": d.get("source") or "aucune source"}
                        for d in detail]},
         "centre": [round(p.lon, 6), round(p.lat, 6)],
         "geometrie": json.loads(p.geojson),
-        "version": version_donnees(conn, [p.code_insee], POIDS_DEFAUT),
+        "version": version_donnees(conn, [p.code_insee], poids),
     }

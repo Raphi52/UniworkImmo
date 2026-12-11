@@ -1,0 +1,42 @@
+import { defineConfig } from "@playwright/test";
+
+// Parcours de bout en bout sur la vraie base locale (Tours importée par les lots 1 et 4).
+// Prérequis : « .\scripts\env.ps1 start ». L'API (port 8000) et l'interface compilée (port 3000) sont lancées ici
+// si elles ne tournent pas déjà.
+export default defineConfig({
+  testDir: "e2e",
+  timeout: 120_000,
+  expect: { timeout: 20_000 },
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  reporter: [["list"]],
+  globalSetup: "./e2e/compte.ts",
+  use: {
+    baseURL: "http://127.0.0.1:3000",
+    viewport: { width: 1600, height: 960 },
+    deviceScaleFactor: 1,
+    locale: "fr-FR",
+    timezoneId: "Europe/Paris",
+    acceptDownloads: true,
+    trace: "retain-on-failure",
+  },
+  projects: [
+    { name: "parcours", testMatch: /parcours\.spec\.ts/ },
+    { name: "captures", testMatch: /captures\.spec\.ts/ },
+  ],
+  webServer: [
+    {
+      command: "node e2e/serveur-api.mjs",
+      url: "http://127.0.0.1:8000/health",
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+    {
+      command: "npm run build && npm run start",
+      url: "http://127.0.0.1:3000/connexion",
+      reuseExistingServer: true,
+      timeout: 300_000,
+    },
+  ],
+});

@@ -5,21 +5,25 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, Response
+from fastapi import APIRouter, HTTPException, Path, Query, Response
+from pydantic import ValidationError
 
 from app.dependances import REPONSES_AUTH, Conn, Connecte
 from app.exports import TYPES, ecrire_csv, ecrire_xlsx
 from app.fiche import lire_fiche
 from app.recherche import (
     COLONNES, TOLERANCE_COUVERTURE_PCT, TRI, CommunesInconnues, Contexte, charger_contexte, compter, construire,
-    couverture_resumee, executer, pages, poids_effectifs, poids_sortie, version_donnees,
+    couverture_resumee, executer, pages, points, poids_effectifs, poids_sortie, version_donnees,
 )
 from app.reglages import reglages
-from app.schemas import Erreur, ExportDemande, Fiche, Filtres, IdParcelle, Recherche, ReponseRecherche
+from app.schemas import (
+    Erreur, ExportDemande, Fiche, Filtres, IdParcelle, Poids, Recherche, ReponsePoints, ReponseRecherche,
+)
 
 routeur = APIRouter(tags=["parcelles"])
 
 REPONSE_422 = {422: {"model": Erreur, "description": "Filtre invalide ou commune non importée"}}
+POINTS_MAX = 50_000
 
 
 def _contexte(conn, filtres: Filtres) -> Contexte:
@@ -63,16 +67,42 @@ def rechercher(demande: Recherche, _: Connecte, conn: Conn) -> ReponseRecherche:
         couverture=couverture_resumee(ctx), avertissements=_avertissements(demande, ctx))
 
 
+@routeur.post(
+    "/parcelles/points", response_model=ReponsePoints, summary="Points de tout le résultat (carte)",
+    description=(
+        "Mêmes filtres et même tri que `POST /parcelles/search`, sans pagination : chaque parcelle retenue "
+        f"réduite à `[id, note, lon, lat]`, au plus {POINTS_MAX} (les premières dans l'ordre). Sert à colorer "
+        "la carte selon la note des poids actifs, à afficher le résultat sous le zoom des tuiles et à retrouver "
+        "le rang (donc la page) d'une parcelle cliquée sur la carte."),
+    responses={**REPONSES_AUTH, **REPONSE_422},
+)
+def points_resultat(filtres: Filtres, _: Connecte, conn: Conn) -> ReponsePoints:
+    ctx = _contexte(conn, filtres)
+    poids = poids_effectifs(filtres.poids)
+    total, lignes = points(conn, construire(filtres, ctx, poids), POINTS_MAX)
+    return ReponsePoints(total=total, limite=POINTS_MAX, tri=TRI, poids=poids_sortie(poids), points=lignes)
+
+
 @routeur.get(
     "/parcelles/{parcelle_id}", response_model=Fiche, summary="Fiche parcelle",
     description="Verdict en trois lignes, référence, surfaces fiscale et géométrique, zones et part en %, "
                 "règlement et liens, risques, servitudes, prescriptions, bâti, ventes DVF, détail de la note "
-                "ligne par ligne avec source et date, géométrie GeoJSON (WGS84).",
-    responses={**REPONSES_AUTH, 404: {"model": Erreur, "description": "Parcelle absente de la base"}},
+                "ligne par ligne avec source et date, géométrie GeoJSON (WGS84). `poids` (facultatif) : le jeu "
+                "de poids actif de la recherche, en JSON ; la note, ses points et le verdict le suivent.",
+    responses={**REPONSES_AUTH, 404: {"model": Erreur, "description": "Parcelle absente de la base"},
+               422: {"model": Erreur, "description": "Identifiant ou poids invalide"}},
 )
 def fiche(parcelle_id: Annotated[IdParcelle, Path(description="Identifiant cadastral, 14 caractères")],
-          _: Connecte, conn: Conn) -> Fiche:
-    donnees = lire_fiche(conn, parcelle_id)
+          _: Connecte, conn: Conn,
+          poids: Annotated[str | None, Query(max_length=400, description=(
+              'Jeu de poids en JSON, mêmes champs que `poids` de la recherche, ex. {"surface_utile": 30, '
+              '"absence_bati": 25, "risques": 20, "forme": 10, "marche": 15, "penalite_inconnu": 8} ; '
+              "absent = defaut-v1"))] = None) -> Fiche:
+    try:
+        jeu = poids_effectifs(Poids.model_validate_json(poids) if poids else None)
+    except ValidationError as exc:
+        raise HTTPException(422, exc.errors(include_url=False, include_context=False)) from exc
+    donnees = lire_fiche(conn, parcelle_id, jeu)
     if donnees is None:
         raise HTTPException(404, f"parcelle {parcelle_id} absente de la base")
     return Fiche(**donnees)

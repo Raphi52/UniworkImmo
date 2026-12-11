@@ -355,3 +355,26 @@ def executer(conn: Connection, r: Requete, limite: int | None, decalage: int = 0
 
 def pages(total: int, taille: int) -> int:
     return max(1, math.ceil(total / taille))
+
+
+def points(conn: Connection, r: Requete, limite: int) -> tuple[int, list[tuple[str, float, float, float]]]:
+    """Tout le résultat filtré, dans l'ordre de la recherche, réduit à (id, note, lon, lat).
+
+    Pour la carte : couleur de chaque parcelle selon la note des poids actifs, points sous le zoom
+    des tuiles, rang d'une parcelle cliquée sur la carte (donc sa page dans la liste).
+    """
+    sql = f"""
+WITH f AS MATERIALIZED (
+  SELECT p.id, {r.note} AS note, {SU} AS su, p.geom
+  FROM parcelle p
+  LEFT JOIN parcelle_note pn ON pn.parcelle_id = p.id AND pn.poids_version = :pv
+  WHERE {r.where}
+)
+SELECT count(*) OVER () AS total, f.id, f.note, ST_X(pt.c) AS lon, ST_Y(pt.c) AS lat
+FROM f CROSS JOIN LATERAL (SELECT ST_Transform(ST_PointOnSurface(f.geom), 4326) AS c) pt
+ORDER BY f.note DESC, f.su DESC, f.id ASC
+LIMIT :limite
+"""
+    lignes = conn.execute(text(sql), {**r.params, "limite": limite}).all()
+    total = lignes[0].total if lignes else 0
+    return total, [(l.id, round(float(l.note), 1), round(float(l.lon), 6), round(float(l.lat), 6)) for l in lignes]

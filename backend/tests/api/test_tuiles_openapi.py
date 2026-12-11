@@ -11,7 +11,8 @@ pytestmark = pytest.mark.db
 ROUTES = {
     "/auth/connexion": {"post"}, "/auth/deconnexion": {"post"}, "/auth/moi": {"get"},
     "/communes": {"get"}, "/communes/epci": {"get"}, "/couverture": {"get"},
-    "/parcelles/search": {"post"}, "/parcelles/{parcelle_id}": {"get"}, "/exports": {"post"},
+    "/parcelles/search": {"post"}, "/parcelles/points": {"post"}, "/parcelles/{parcelle_id}": {"get"},
+    "/exports": {"post"},
     "/map/tiles/{z}/{x}/{y}": {"get"}, "/health": {"get"}, "/admin/imports": {"get"},
 }
 PUBLIQUES = {"/health", "/auth/connexion", "/auth/deconnexion"}

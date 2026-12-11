@@ -18,6 +18,7 @@ ROUTES_METIER = [
     ("GET", "/communes/epci", None),
     ("GET", "/couverture", None),
     ("POST", "/parcelles/search", {}),
+    ("POST", "/parcelles/points", {}),
     ("GET", "/parcelles/99001000AA0001", None),
     ("GET", "/map/tiles/16/32000/22000", None),
     ("POST", "/exports", {"filtres": {}}),

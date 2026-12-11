@@ -1,0 +1,67 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { appel, lireJson } from "@/lib/api";
+import type { Moi } from "@/lib/types";
+import { Chevron, Fenetre } from "./Fenetre";
+
+/** Utilisateur connecté ; une session absente ou expirée renvoie vers la connexion (lib/api). */
+export function useSession(): Moi | null {
+  const [moi, setMoi] = useState<Moi | null>(null);
+  useEffect(() => {
+    lireJson<Moi>("/auth/moi").then(setMoi, () => undefined);
+  }, []);
+  return moi;
+}
+
+export default function EnTete({ moi, children }: { moi: Moi | null; children?: React.ReactNode }) {
+  const chemin = usePathname();
+  const router = useRouter();
+  async function deconnecter() {
+    try {
+      await appel("/auth/deconnexion", { method: "POST" });
+    } finally {
+      router.replace("/connexion");
+    }
+  }
+  return (
+    <header className="barre">
+      <Link href="/" className="marque">
+        Uniwork <span>Immo</span>
+      </Link>
+      {children ?? <div style={{ flex: 1 }} />}
+      <nav className="barre-droite" aria-label="Navigation">
+        {/* Seul le lien vers l'AUTRE page : la barre des filtres garde sa place sur la carte. */}
+        {chemin === "/" ? (
+          <Link href="/couverture" className="lien-barre">
+            Couverture
+          </Link>
+        ) : (
+          <Link href="/" className="lien-barre">
+            ← Carte
+          </Link>
+        )}
+        <Fenetre
+          etiquette="Compte"
+          classe="menu"
+          alignement="droite"
+          bouton={({ ouvert, basculer, ref }) => (
+            <button ref={ref} type="button" className="lien-barre" style={{ border: 0, background: "transparent", cursor: "pointer" }} aria-expanded={ouvert} onClick={basculer} data-testid="utilisateur">
+              {moi?.identifiant ?? "…"} <Chevron />
+            </button>
+          )}
+          contenu={() => (
+            <div role="menu">
+              <div className="titre-menu">Connecté · {moi?.role === "admin" ? "administrateur" : "utilisateur"}</div>
+              <button type="button" role="menuitem" onClick={deconnecter}>
+                Se déconnecter
+              </button>
+            </div>
+          )}
+        />
+      </nav>
+    </header>
+  );
+}

@@ -1,0 +1,274 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { lireJson } from "@/lib/api";
+import { filtresVides, nbFiltresActifs, versApi, type EtatFiltres } from "@/lib/filtres";
+import { nombre } from "@/lib/format";
+import { POIDS_DEFAUT, memesPoids } from "@/lib/poids";
+import type { Commune, Ligne, Poids, Point, ReponsePoints, ReponseRecherche } from "@/lib/types";
+import BarreFiltres from "./BarreFiltres";
+import type { Centrage } from "./Carte";
+import EnTete, { useSession } from "./EnTete";
+import { Erreur, SqueletteListe, Vide } from "./Etats";
+import Fiche from "./Fiche";
+import ListeResultats from "./ListeResultats";
+import MenuExport from "./MenuExport";
+
+// MapLibre a besoin du navigateur (WebGL) : chargé côté client seulement.
+const Carte = dynamic(() => import("./Carte"), { ssr: false });
+
+const TAILLE = 50;
+const COMMUNE_DEPART = "37261"; // Tours, commune pilote (dossier, page 2)
+const AUCUNE = new Set<string>();
+
+function useDiffere<T>(valeur: T, delai: number): T {
+  const [v, setV] = useState(valeur);
+  useEffect(() => {
+    const t = setTimeout(() => setV(valeur), delai);
+    return () => clearTimeout(t);
+  }, [valeur, delai]);
+  return v;
+}
+
+function emprise(communes: Commune[], codes: string[]): [number, number, number, number] | null {
+  const choisies = communes.filter((c) => c.emprise && c.parcelles > 0 && (!codes.length || codes.includes(c.code_insee)));
+  if (!choisies.length) return null;
+  return choisies.reduce<[number, number, number, number]>(
+    (b, c) => [Math.min(b[0], c.emprise![0]), Math.min(b[1], c.emprise![1]), Math.max(b[2], c.emprise![2]), Math.max(b[3], c.emprise![3])],
+    [180, 90, -180, -90],
+  );
+}
+
+function poidsDeLaReponse(r: ReponseRecherche): Poids {
+  const p = r.poids.ponderations;
+  return { surface_utile: p.surface_utile, absence_bati: p.absence_bati, risques: p.risques, forme: p.forme, marche: p.marche, penalite_inconnu: r.poids.penalite_inconnu };
+}
+
+/** Une réponse porte la clé de la requête qui l'a produite : « en cours » = la clé courante n'a pas encore de réponse. */
+interface Issue<T> {
+  cle: string;
+  valeur?: T;
+  erreur?: string;
+}
+
+export default function Explorateur() {
+  const moi = useSession();
+  const [communes, setCommunes] = useState<Commune[] | null>(null);
+  const [erreurCommunes, setErreurCommunes] = useState<string | null>(null);
+  const [etat, setEtat] = useState<EtatFiltres | null>(null);
+  const [poids, setPoids] = useState<Poids>(POIDS_DEFAUT);
+  const [poidsDefaut, setPoidsDefaut] = useState<Poids>(POIDS_DEFAUT);
+  const [essai, setEssai] = useState(0);
+  const [recherche, setRecherche] = useState<Issue<ReponseRecherche> | null>(null);
+  const [derniere, setDerniere] = useState<ReponseRecherche | null>(null);
+  const [lesPoints, setLesPoints] = useState<Issue<Point[]> | null>(null);
+  const [pageDemandee, setPageDemandee] = useState({ cle: "", page: 1 });
+  const [cocheesDemandees, setCocheesDemandees] = useState({ cle: "", ids: AUCUNE });
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [ficheId, setFicheId] = useState<string | null>(null);
+  const [centrage, setCentrage] = useState<Centrage | null>(null);
+
+  // Communes autorisées, puis filtres de départ : Tours si elle est importée, sinon la première importée.
+  useEffect(() => {
+    lireJson<Commune[]>("/communes")
+      .then((cs) => {
+        setErreurCommunes(null);
+        setCommunes(cs);
+        const importees = cs.filter((c) => c.parcelles > 0);
+        const depart = importees.find((c) => c.code_insee === COMMUNE_DEPART) ?? importees[0];
+        setEtat((e) => e ?? filtresVides(depart ? [depart.code_insee] : []));
+      })
+      .catch((e) => setErreurCommunes((e as Error).message));
+  }, [essai]);
+
+  const poidsActifs = memesPoids(poids, poidsDefaut) ? null : poids;
+  const corps = useMemo(() => (etat ? versApi(etat, poidsActifs) : null), [etat, poidsActifs]);
+  const cleSaisie = useMemo(() => (corps ? JSON.stringify(corps) : ""), [corps]);
+  // Les curseurs de poids bougent en continu : une requête 250 ms après le dernier mouvement.
+  const cleCorps = useDiffere(cleSaisie, 250);
+
+  // Page et coches valent pour UNE requête : d'autres filtres ou d'autres poids repartent de la page 1, sans coche.
+  const page = pageDemandee.cle === cleCorps ? pageDemandee.page : 1;
+  const allerPage = useCallback((p: number) => setPageDemandee({ cle: cleCorps, page: p }), [cleCorps]);
+  const cochees = cocheesDemandees.cle === cleCorps ? cocheesDemandees.ids : AUCUNE;
+
+  const cleRecherche = cleCorps ? `${cleCorps}|${page}|${essai}` : "";
+  useEffect(() => {
+    if (!cleRecherche) return;
+    const ctrl = new AbortController();
+    const filtres = JSON.parse(cleCorps);
+    lireJson<ReponseRecherche>("/parcelles/search", { method: "POST", json: { ...filtres, page, taille: TAILLE }, signal: ctrl.signal })
+      .then((r) => {
+        setRecherche({ cle: cleRecherche, valeur: r });
+        setDerniere(r);
+        if (!filtres.poids) {
+          const defaut = poidsDeLaReponse(r);
+          setPoidsDefaut((d) => (memesPoids(d, defaut) ? d : defaut));
+        }
+      })
+      .catch((e) => {
+        if ((e as Error).name !== "AbortError") setRecherche({ cle: cleRecherche, erreur: (e as Error).message });
+      });
+    return () => ctrl.abort();
+    // cleRecherche contient cleCorps, page et essai
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleRecherche]);
+
+  const clePoints = cleCorps ? `${cleCorps}|${essai}` : "";
+  useEffect(() => {
+    if (!clePoints) return;
+    const ctrl = new AbortController();
+    lireJson<ReponsePoints>("/parcelles/points", { method: "POST", json: JSON.parse(cleCorps), signal: ctrl.signal })
+      .then((r) => setLesPoints({ cle: clePoints, valeur: r.points }))
+      .catch((e) => {
+        if ((e as Error).name !== "AbortError") setLesPoints({ cle: clePoints, erreur: (e as Error).message });
+      });
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clePoints]);
+
+  // En cours aussi pendant le délai de saisie : l'écran ne montre jamais un résultat périmé comme à jour.
+  const saisieEnAttente = cleSaisie !== cleCorps;
+  const chargement = saisieEnAttente || recherche?.cle !== cleRecherche;
+  const erreur = !chargement ? (recherche?.erreur ?? null) : null;
+  const reponse = !chargement && recherche?.valeur ? recherche.valeur : derniere;
+  const points = lesPoints?.valeur ?? null;
+  const chargementPoints = saisieEnAttente || lesPoints?.cle !== clePoints;
+  const rangs = useMemo(() => new Map((points ?? []).map((p, i) => [p[0], i])), [points]);
+
+  const choisirLigne = useCallback((l: Ligne) => {
+    setActiveId(l.id);
+    setFicheId(l.id);
+    setCentrage({ lon: l.lon, lat: l.lat, cle: Date.now() });
+  }, []);
+
+  // Clic sur la carte : la liste va à la page de la parcelle (son rang dans le résultat) et la fiche s'ouvre.
+  const cliquerCarte = useCallback(
+    (id: string) => {
+      setActiveId(id);
+      setFicheId(id);
+      const rang = rangs.get(id);
+      if (rang != null) allerPage(Math.floor(rang / TAILLE) + 1);
+    },
+    [rangs, allerPage],
+  );
+
+  const cocher = useCallback(
+    (id: string) => {
+      const n = new Set(cochees);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      setCocheesDemandees({ cle: cleCorps, ids: n });
+    },
+    [cochees, cleCorps],
+  );
+
+  const fermerFiche = useCallback(() => setFicheId(null), []);
+  const cleCommunes = etat?.communes.join(",") ?? "";
+  const empriseCarte = useMemo(() => (communes ? emprise(communes, cleCommunes ? cleCommunes.split(",") : []) : null), [communes, cleCommunes]);
+  const horsResultat = activeId != null && points != null && !chargementPoints && !rangs.has(activeId);
+  const inconnusSurCommunes = reponse?.couverture.some((c) => Object.values(c.criteres).includes("INCONNU")) ?? false;
+
+  let contenuListe: React.ReactNode;
+  if (erreur) contenuListe = <Erreur titre="Recherche impossible" message={erreur} reessayer={() => setEssai((x) => x + 1)} />;
+  else if (!reponse) contenuListe = <SqueletteListe />;
+  else if (reponse.total === 0 && !chargement)
+    contenuListe = (
+      <Vide
+        titre="Aucune parcelle ne correspond"
+        message={
+          etat?.mode === "strict" && inconnusSurCommunes
+            ? "Des données sont INCONNUES sur ces communes : le mode strict écarte ces parcelles. Élargissez les filtres ou passez en mode exploration."
+            : `Aucune parcelle ne remplit ${etat && nbFiltresActifs(etat) > 1 ? `les ${nbFiltresActifs(etat)} filtres actifs` : "ce filtre"}. Élargissez la recherche.`
+        }
+        action={
+          etat && (
+            <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+              {etat.mode === "strict" && inconnusSurCommunes && (
+                <button type="button" className="bouton" onClick={() => setEtat({ ...etat, mode: "exploration" })}>
+                  Passer en exploration
+                </button>
+              )}
+              <button type="button" className="bouton" onClick={() => setEtat(filtresVides(etat.communes))}>
+                Effacer les filtres
+              </button>
+            </div>
+          )
+        }
+      />
+    );
+  else
+    contenuListe = (
+      <div style={{ display: "contents", opacity: chargement ? 0.5 : 1 }} aria-busy={chargement}>
+        <ListeResultats reponse={reponse} activeId={activeId} cochees={cochees} choisir={choisirLigne} cocher={cocher} page={reponse.page} allerPage={allerPage} />
+      </div>
+    );
+
+  return (
+    <div className="ecran">
+      <EnTete moi={moi}>
+        {etat && communes ? (
+          <BarreFiltres etat={etat} appliquer={setEtat} communes={communes} poids={poids} poidsDefaut={poidsDefaut} changerPoids={setPoids} />
+        ) : (
+          <div style={{ flex: 1 }} />
+        )}
+      </EnTete>
+      <div className="corps">
+        <section className="panneau-liste" aria-label="Résultat" data-chargement={chargement ? "oui" : "non"}>
+          {erreurCommunes ? (
+            <Erreur titre="Communes indisponibles" message={erreurCommunes} reessayer={() => setEssai((x) => x + 1)} />
+          ) : (
+            <>
+              <div className="entete-liste">
+                <div className="total">
+                  <span data-testid="total">
+                    {erreur ? (
+                      <span className="discret">Résultat indisponible</span>
+                    ) : reponse && !chargement ? (
+                      <>
+                        <strong>{nombre(reponse.total)}</strong> parcelle{reponse.total > 1 ? "s" : ""}
+                      </>
+                    ) : (
+                      <span className="discret">Recherche en cours…</span>
+                    )}
+                  </span>
+                  <span className="tri" title={reponse?.tri}>
+                    classées par note ↓
+                  </span>
+                </div>
+                <div className="actions-liste">
+                  {corps && reponse && !chargement && !erreur && <MenuExport filtres={corps} total={reponse.total} selection={[...cochees]} />}
+                  {cochees.size > 0 && (
+                    <button type="button" className="bouton bouton-discret" onClick={() => setCocheesDemandees({ cle: cleCorps, ids: AUCUNE })}>
+                      Décocher ({cochees.size})
+                    </button>
+                  )}
+                </div>
+                {reponse?.avertissements.map((a) => (
+                  <p key={a} className="avertissement">
+                    {a}
+                  </p>
+                ))}
+                {horsResultat && <p className="avertissement">La parcelle ouverte depuis la carte est hors du résultat filtré.</p>}
+                {lesPoints?.erreur && !chargementPoints && <p className="avertissement">Carte du résultat indisponible : {lesPoints.erreur}</p>}
+              </div>
+              {contenuListe}
+            </>
+          )}
+        </section>
+        <div className="zone-carte">
+          <Carte
+            points={points}
+            selection={activeId}
+            emprise={empriseCarte}
+            centrage={centrage}
+            chargement={chargementPoints && cleCorps !== ""}
+            surClic={cliquerCarte}
+          />
+          {ficheId && <Fiche id={ficheId} poids={poidsActifs} fermer={fermerFiche} />}
+        </div>
+      </div>
+    </div>
+  );
+}

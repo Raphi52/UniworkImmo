@@ -234,6 +234,15 @@ class ReponseRecherche(BaseModel):
     avertissements: list[str]
 
 
+class ReponsePoints(BaseModel):
+    total: int = Field(description="Parcelles retenues (comme `total` de la recherche)")
+    limite: int = Field(description="Points rendus au plus ; au-delà, les premiers dans l'ordre de la recherche")
+    tri: str
+    poids: PoidsSortie
+    points: list[tuple[str, float, float, float]] = Field(
+        description="[id, note, lon, lat] (WGS84) dans l'ordre exact de la recherche : le rang donne la page")
+
+
 # --- fiche ---------------------------------------------------------------------------------------
 
 class DocumentSortie(BaseModel):
