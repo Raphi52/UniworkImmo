@@ -20,7 +20,7 @@ Cahier des charges : `docs/Uniwork_Immo_Dossier_Transmission_v1.0.pdf`.
 | `backend/` | Python 3.12 : ingestion (`python -m ingestion`), note (`scoring`), API FastAPI (`app`), migrations Alembic, tests |
 | `frontend/` | Interface Next.js + MapLibre GL : carte, filtres, liste classée, fiche parcelle, couverture, export |
 | `config/territoire/` | Les 54 communes (construites depuis l'API Découpage administratif) |
-| `infra/` | Docker Compose : PostGIS, API, import planifié, interface, HTTPS (Caddy) |
+| `infra/` | Docker Compose : PostGIS, API, import planifié, interface, HTTPS (Caddy) ; `infra/tests/` : test des scripts de sauvegarde |
 | `scripts/` | `env.ps1` (environnement local), `planifier-import.ps1`, `sauvegarder.ps1`, `restaurer.ps1` |
 | `docs/rapports/` | Mesures : volumes, API, montée en charge, restauration |
 
@@ -129,19 +129,29 @@ Journaux : `.local\logs\refresh-*.log`. État vu de l'API : `GET /health` (fraî
 
 ```powershell
 .\scripts\sauvegarder.ps1                                    # .local\sauvegardes, 7 gardées
-.\scripts\sauvegarder.ps1 -Dossier D:\Sauvegardes\uniwork -Garder 14
-.\scripts\restaurer.ps1 -Remplacer -Rapport docs\rapports\restauration.md
+.\scripts\sauvegarder.ps1 -Dossier D:\Sauvegardes\uniwork -Garder 14   # garde les 14 plus récentes
+.\scripts\restaurer.ps1 -Rapport docs\rapports\restauration.md           # contrôle, puis base restaurée supprimée
 ```
 
 - `sauvegarder.ps1` écrit `uniwork-AAAAMMJJ-HHMMSS.dump` (`pg_dump` format custom) et son manifeste `.json` :
   SHA-256, tailles, versions, et le nombre exact de lignes de chaque table **au même instant que le dump**
   (instantané partagé `pg_export_snapshot`). Il relit le dump (`pg_restore --list`) puis ne garde que les
-  `-Garder` plus récentes ; une sauvegarde en échec ne supprime rien. Rôle utilisé : `uniwork`.
+  `-Garder <n>` plus récentes ; une sauvegarde en échec ne supprime rien. Rôle utilisé : `uniwork`.
   Garder les sauvegardes sur un autre disque que la base (`-Dossier D:\...`).
 - `restaurer.ps1` vérifie l'empreinte, restaure dans une base **séparée et vide** (`uniwork_restauration` par
-  défaut ; jamais écrasée sans `-Remplacer`), lance `ANALYZE`, recompte chaque table et la compare au manifeste.
-  Code `0` si tout est identique, `1` sinon. La base source n'est jamais touchée.
-- Preuve exécutée : `docs/rapports/restauration.md` (réécrit à chaque rejeu).
+  défaut ; jamais écrasée sans `-Remplacer` ; la base sauvegardée est refusée comme cible), lance `ANALYZE`,
+  recompte chaque table et la compare au manifeste, puis **supprime la base restaurée** : elle occupe autant
+  de disque que la source (1,9 Go sur les 54 communes), et elle est supprimée aussi en cas d'échec.
+  `-Garder` (sans nombre, ici) la conserve. Code `0` si tout est identique, `1` sinon. La base source n'est
+  jamais touchée.
+- Journal : la sortie d'erreur des outils (progression de `docker compose cp`, `NOTICE` de `psql`) est
+  réaffichée sans jamais être fatale ; seul le code de sortie de chaque outil juge. Les deux scripts se
+  journalisent donc tels quels, en tâche planifiée comme dans PowerShell ; pour un journal complet, `*>&1`
+  (`2>&1` seul ne recopie pas les lignes `[sauvegarde]`, écrites par `Write-Host`) :
+  `.\scripts\sauvegarder.ps1 *>&1 | Tee-Object -Append D:\Sauvegardes\uniwork\journal.log`.
+- Preuve exécutée : `docs/rapports/restauration.md` (réécrit à chaque rejeu). Test des deux scripts sous
+  capture, en local et `-Docker` (les cas Docker sont sautés si la pile est arrêtée), ≈ 5 min :
+  `python -m pytest infra\tests -v`.
 - Durées mesurées sur les 54 communes (base de 2,7 Go) : sauvegarde 3,5 à 4,5 min (dump de 406 Mo),
   restauration 10 à 17 min (`pg_restore --jobs 4` : 577 s et 1 026 s selon la charge du poste, surtout la
   reconstruction des index). Une migration lancée pendant une sauvegarde attend la fin du dump.
@@ -154,11 +164,12 @@ $a = New-ScheduledTaskAction -Execute powershell.exe -WorkingDirectory (Get-Loca
 Register-ScheduledTask -TaskName 'Uniwork Immo - sauvegarde' -Action $a -Trigger (New-ScheduledTaskTrigger -Daily -At 02:00)
 ```
 
-**Remettre une sauvegarde en service** (après vérification par `restaurer.ps1`) : arrêter l'API et l'import, puis
-permuter les noms, en gardant l'ancienne base :
+**Remettre une sauvegarde en service** : la restaurer en la gardant (`-Garder`), vérifier le code `0`, arrêter
+l'API et l'import, puis permuter les noms, en gardant l'ancienne base :
 
 ```powershell
 .\scripts\env.ps1 start
+.\scripts\restaurer.ps1 -Garder          # code 0 exigé ; uniwork_restauration reste
 & .\.local\pgsql\bin\psql.exe -h 127.0.0.1 -p 55432 -U postgres -d postgres `
   -c "ALTER DATABASE uniwork RENAME TO uniwork_avant_restauration" `
   -c "ALTER DATABASE uniwork_restauration RENAME TO uniwork"
@@ -169,7 +180,7 @@ n'est nécessaire sur le poste ; sauvegardes dans `.local\sauvegardes-docker`) :
 
 ```powershell
 .\scripts\sauvegarder.ps1 -Docker
-.\scripts\restaurer.ps1 -Docker -Remplacer
+.\scripts\restaurer.ps1 -Docker
 ```
 
 ---
@@ -260,6 +271,8 @@ Poste : Windows 11, Docker Desktop 4.102 (moteur 29.10.1, Compose v5.8.1, moteur
 | `.\scripts\sauvegarder.ps1 -Docker` puis `restaurer.ps1 -Docker -Remplacer` | 32 tables sur 32 identiques ; codes 0 |
 | image reconstruite avec la migration 0003 (lot 5), `docker compose up -d` | `/api/health` ok en 0003 ; les 3 nouvelles tables du schéma `app` lisibles par `uniwork_api`, `DROP` refusé ; aller-retour sauvegarde/restauration : 35 tables sur 35 identiques |
 | `python -m pytest infra\worker -q` (planificateur : jours, heures, passage à l'heure d'été) | 16 passed ; code 0 |
+| `& .\scripts\sauvegarder.ps1 -Docker 2>&1 \| Tee-Object …` puis `restaurer.ps1 -Docker`, même capture (cas qui échouait en code 1 sur `docker compose cp`) | progression de `docker compose cp` réaffichée ; 35 tables sur 35 identiques ; base `uniwork_restauration` supprimée ; codes 0 |
+| `python -m pytest infra\tests -v` (scripts en CRLF : capture processus et PowerShell, `-Garder`, base source refusée ; local et Docker) | 8 passed en 4 min 56 ; code 0 |
 
 Non exécuté ici : les 54 communes dans Docker (machine virtuelle de 2 Go), un certificat public (Let's Encrypt),
 l'ouverture au réseau local.
@@ -300,5 +313,8 @@ installée sur ce poste ; l'API a écouté sur 8010 parce que 8000 était pris p
 | Avertissement de certificat dans le navigateur | approuver la racine Caddy (section 4) ; avec `curl` sous Windows : `--cacert root.crt --ssl-no-revoke` (une autorité locale n'a pas de liste de révocation) |
 | Recherches lentes dans Docker | machine virtuelle trop petite : augmenter sa mémoire dans Docker Desktop, puis `UNIWORK_PG_SHARED_BUFFERS` (¼ de la mémoire) |
 | Ports 80/443 occupés | `UNIWORK_PORT_HTTP` / `UNIWORK_PORT_HTTPS` dans `infra\.env` ; pour garder des redirections justes, préférer libérer 443 |
-| `restaurer.ps1` : « la base … existe deja » | ajouter `-Remplacer` (supprime puis recrée la base cible, jamais la source) ou choisir `-BaseCible` |
+| `restaurer.ps1` : « la base … existe deja » | une base gardée par `-Garder` : ajouter `-Remplacer` (supprime puis recrée la base cible, jamais la source) ou choisir `-BaseCible` |
+| `restaurer.ps1` : « base cible … = base sauvegardee » | la restauration se fait toujours dans une base séparée : choisir une autre `-BaseCible` |
+| `uniwork_restauration` encore présente après un contrôle | gardée par `-Garder`, ou suppression refusée (ligne « avertissement : base … NON supprimee » dans la sortie, connexion ouverte dessus) : `DROP DATABASE uniwork_restauration WITH (FORCE)` en `postgres` |
+| Journal d'une sauvegarde sans les lignes `[sauvegarde]` | capture `2>&1` : ces lignes sont écrites par `Write-Host` ; capturer `*>&1` (section 3) |
 | `restaurer.ps1` : « SHA-256 … different du manifeste » | dump altéré ou incomplet : prendre une autre sauvegarde |

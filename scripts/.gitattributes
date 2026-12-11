@@ -1,0 +1,5 @@
+# Scripts de sauvegarde (lot 6) : extraits en CRLF quel que soit core.autocrlf, la forme d'un clone Windows
+# ordinaire. Leurs tests (infra\tests\test_sauvegarde_capture.py) tournent donc toujours sur cette forme.
+sauvegarde-commun.ps1 text eol=crlf
+sauvegarder.ps1 text eol=crlf
+restaurer.ps1 text eol=crlf

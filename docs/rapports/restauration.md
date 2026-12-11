@@ -1,15 +1,15 @@
 # Restauration vérifiée
 
-Rapport écrit par `scripts\restaurer.ps1` le 11/12/2026 à 22:16 ; il est réécrit à chaque rejeu.
+Rapport écrit par `scripts\restaurer.ps1` le 11/12/2026 à 23:14 ; il est réécrit à chaque rejeu.
 
-Résultat : **664 tables sur 664 identiques**, 0 écart — code de sortie 0.
+Résultat : **667 tables sur 667 identiques**, 0 écart — code de sortie 0.
 
 ## Rejouer
 
 ```powershell
 .\scripts\env.ps1 start
 .\scripts\sauvegarder.ps1
-.\scripts\restaurer.ps1 -Remplacer -Rapport docs\rapports\restauration.md
+.\scripts\restaurer.ps1 -Rapport docs\rapports\restauration.md
 ```
 
 ## Ce qui a été fait
@@ -17,21 +17,25 @@ Résultat : **664 tables sur 664 identiques**, 0 écart — code de sortie 0.
 | Étape | Constat |
 |---|---|
 | Cible | PostgreSQL local de `scripts\env.ps1` (127.0.0.1:55432) |
-| Sauvegarde | `uniwork-20261211-220140.dump` — 405,8 Mo, format custom (`pg_dump --format=custom`), commencée le 11/12/2026 à 22:01:40, durée 262 s |
+| Sauvegarde | `uniwork-20261211-230309.dump` — 405,8 Mo, format custom (`pg_dump --format=custom`), commencée le 11/12/2026 à 23:03:09, durée 140 s |
 | Base source | `uniwork` — 2,66 Go, PostgreSQL 16.16, PostGIS 3.7.0 |
-| Empreinte | SHA-256 `df84a86dfb7cf3d69b4002ed43d6ce1add28aea335633b1ba4bba3562c65e04e` recalculée = celle du manifeste |
-| Comptages de référence | comptés dans la transaction qui a exporté l'instantané lu par `pg_dump` (manifeste `uniwork-20261211-220140.json` : « comptages et pg_dump sur le meme instantane (pg_export_snapshot, REPEATABLE READ) ») |
+| Empreinte | SHA-256 `5dcef4eb98b13bfd633d33654b41d5ae1785e85542f285d72c6cbd099bb39fb0` recalculée = celle du manifeste |
+| Comptages de référence | comptés dans la transaction qui a exporté l'instantané lu par `pg_dump` (manifeste `uniwork-20261211-230309.json` : « comptages et pg_dump sur le meme instantane (pg_export_snapshot, REPEATABLE READ) ») |
 | Base restaurée | `uniwork_restauration`, créée vide (0 table) par le script, propriétaire `uniwork` ; la base source n'est pas touchée |
-| Restauration | `pg_restore --jobs 4 --exit-on-error` : 577 s, puis `vacuumdb --analyze-only` : 4 s |
+| Restauration | `pg_restore --jobs 4 --exit-on-error` : 523 s, puis `vacuumdb --analyze-only` : 4 s |
 | Taille restaurée | 1,89 Go (la base source garde l'espace mort laissé par les imports successifs ; la restauration ne le recrée pas) |
-| Comparaison | `count(*)` exact de chaque table des deux côtés : 664 tables, 4 117 190 lignes sauvegardées, 4 117 190 lignes restaurées |
+| Comparaison | `count(*)` exact de chaque table des deux côtés : 667 tables, 4 117 252 lignes sauvegardées, 4 117 252 lignes restaurées |
+| Base de vérification | supprimée après la comparaison (1,89 Go libérés ; `-Garder` pour la conserver) |
 
 ## Comptages table par table
 
 | Table | Sauvegarde | Restauration | Verdict |
 |---|---:|---:|---|
 | `app.compte` | 1 | 1 | identique |
-| `app.session` | 104 | 104 | identique |
+| `app.recherche_enregistree` | 0 | 0 | identique |
+| `app.recherche_vue` | 0 | 0 | identique |
+| `app.session` | 164 | 164 | identique |
+| `app.suivi` | 2 | 2 | identique |
 | `public.alembic_version` | 1 | 1 | identique |
 | `public.batiment` | 465 492 | 465 492 | identique |
 | `public.commune` | 54 | 54 | identique |
@@ -694,7 +698,7 @@ Résultat : **664 tables sur 664 identiques**, 0 écart — code de sortie 0.
 | `staging.zone_urba_37273` | 57 | 57 | identique |
 | `staging.zone_urba_37278` | 59 | 59 | identique |
 | `staging.zone_urba_37281` | 77 | 77 | identique |
-| **Total** | **4 117 190** | **4 117 190** | identique |
+| **Total** | **4 117 252** | **4 117 252** | identique |
 
 ## Méthode
 
@@ -703,4 +707,7 @@ Résultat : **664 tables sur 664 identiques**, 0 écart — code de sortie 0.
   comptages de référence décrivent exactement le contenu du dump, même si l'API écrit pendant la sauvegarde.
 - `restaurer.ps1` vérifie l'empreinte, restaure dans une base neuve et vide, recompte chaque table
   (`count(*)`, pas d'estimation statistique) et compare les deux listes : une table manquante d'un côté
-  compte comme un écart.
+  compte comme un écart. La base restaurée est ensuite supprimée (`-Garder` pour la conserver).
+- La sortie d'erreur des outils (progression de `docker compose cp`, `NOTICE` de `psql`) est réaffichée
+  sans être fatale ; seul le code de sortie de chaque outil juge. Les deux scripts se journalisent donc tels
+  quels (`2>&1`, `Tee-Object`, tâche planifiée) : test `infra\tests\test_sauvegarde_capture.py`.

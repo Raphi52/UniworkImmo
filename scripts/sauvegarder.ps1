@@ -18,6 +18,10 @@
 
   Role utilise : uniwork, proprietaire de la base (pas le superutilisateur).
 
+  Code de sortie : 0 si la sauvegarde est ecrite et relue. La sortie d'erreur des outils (progression
+  de docker compose cp, NOTICE de psql) est reaffichee sans jamais etre fatale, seul leur code de sortie
+  juge : le script se journalise tel quel (2>&1, Tee-Object, tache planifiee).
+
 .PARAMETER Docker
   Sauvegarde la base de la pile Docker (service db de infra\docker-compose.yml) au lieu du
   PostgreSQL local de scripts\env.ps1. pg_dump tourne dans le conteneur ; le dump est copie ici.
@@ -99,8 +103,7 @@ try {
     Copy-DockerDb "db:$dumpConteneur" $partiel
   } else {
     $lignes = Get-Content -LiteralPath $comptagesFichier
-    & (Join-Path $PgBin 'pg_restore.exe') --list $partiel | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "dump illisible par pg_restore --list (code $LASTEXITCODE)" }
+    Invoke-Natif -Exe (Join-Path $PgBin 'pg_restore.exe') -Arguments @('--list', $partiel) | Out-Null  # dump relu
   }
   Move-Item -Force $partiel $dump
 } catch {
@@ -108,7 +111,7 @@ try {
   throw
 } finally {
   if ($Docker) {
-    & docker compose -f $Compose exec -T db rm -f $comptagesFichier "/tmp/$nom.dump" | Out-Null
+    Invoke-DockerDb @('rm', '-f', $comptagesFichier, "/tmp/$nom.dump") -SansEchec | Out-Null
   } elseif (Test-Path $comptagesFichier) {
     Remove-Item -Force $comptagesFichier
   }
