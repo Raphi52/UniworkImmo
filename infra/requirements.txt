@@ -15,5 +15,7 @@ fastapi==0.167.0
 uvicorn==0.56.0
 httpx==0.29.0
 argon2-cffi==25.1.0
+# Fiche parcelle en PDF (lot 5, GET /parcelles/{id}/pdf) : Python pur, aucune bibliotheque systeme.
+fpdf2==2.9.0
 # Fuseau horaire du planificateur (zoneinfo) meme si l'image n'a pas tzdata systeme.
 tzdata

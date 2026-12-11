@@ -9,4 +9,5 @@
 **/*.pyc
 **/.pytest_cache/
 backend/tests/
+infra/worker/test_*.py
 **/.env

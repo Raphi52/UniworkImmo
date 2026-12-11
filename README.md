@@ -258,6 +258,8 @@ Poste : Windows 11, Docker Desktop 4.102 (moteur 29.10.1, Compose v5.8.1, moteur
 | `https://localhost/`, `/api/docs`, `http://localhost/` | 200 (interface), 200 (Swagger → `/api/openapi.json`), 308 vers HTTPS |
 | rôle `uniwork_api` : `CREATE TABLE`, `CREATE TEMP TABLE`, `DELETE FROM commune`, `staging` | tous refusés (`permission denied`) |
 | `.\scripts\sauvegarder.ps1 -Docker` puis `restaurer.ps1 -Docker -Remplacer` | 32 tables sur 32 identiques ; codes 0 |
+| image reconstruite avec la migration 0003 (lot 5), `docker compose up -d` | `/api/health` ok en 0003 ; les 3 nouvelles tables du schéma `app` lisibles par `uniwork_api`, `DROP` refusé ; aller-retour sauvegarde/restauration : 35 tables sur 35 identiques |
+| `python -m pytest infra\worker -q` (planificateur : jours, heures, passage à l'heure d'été) | 16 passed ; code 0 |
 
 Non exécuté ici : les 54 communes dans Docker (machine virtuelle de 2 Go), un certificat public (Let's Encrypt),
 l'ouverture au réseau local.
