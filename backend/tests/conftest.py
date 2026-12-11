@@ -41,6 +41,13 @@ def moteur(url_test):
             conn.execute(text("SELECT postgis_version()"))
     except Exception as exc:  # serveur arrêté, PostGIS absent
         pytest.fail(f"base de test injoignable ({exc.__class__.__name__}) : lancer '.\\scripts\\env.ps1 start'")
+    # Une seule session pytest à la fois sur la base de test : plusieurs lots lancent leurs tests en
+    # parallèle et chacun reconstruit le schéma (downgrade puis upgrade) et vide les tables. Le verrou
+    # consultatif est tenu par une connexion dédiée jusqu'à la fin de la session ; un second pytest attend.
+    verrou = engine.connect()
+    verrou.execute(text("SET lock_timeout = '20min'"))
+    verrou.execute(text("SELECT pg_advisory_lock(hashtext('uniwork_test:pytest'))"))
+    verrou.commit()
     # Schéma reconstruit depuis les migrations : la migration elle-même est sous test.
     from alembic import command
     from alembic.config import Config
@@ -53,6 +60,7 @@ def moteur(url_test):
     command.downgrade(cfg, "base")
     migrer(url_test)
     yield engine
+    verrou.close()  # la fermeture de la connexion libère le verrou
     engine.dispose()
 
 

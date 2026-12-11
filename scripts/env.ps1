@@ -59,7 +59,7 @@ $PgPort   = 55432
 # Versions figees : changer ici et relancer "install".
 $PaquetsConda = @(
   'python=3.12', 'gdal', 'geopandas', 'pyogrio', 'shapely>=2', 'sqlalchemy>=2', 'geoalchemy2',
-  'alembic', 'psycopg>=3', 'psycopg-c', 'fastapi', 'uvicorn', 'pytest', 'httpx'
+  'alembic', 'psycopg>=3', 'psycopg-c', 'fastapi', 'uvicorn', 'pytest', 'httpx', 'argon2-cffi', 'openpyxl'
 )
 $PgZipUrl      = 'https://get.enterprisedb.com/postgresql/postgresql-16.16-1-windows-x64-binaries.zip'
 $PostgisZipUrl = 'https://download.osgeo.org/postgis/windows/pg16/postgis-bundle-pg16-3.7.0x64.zip'
