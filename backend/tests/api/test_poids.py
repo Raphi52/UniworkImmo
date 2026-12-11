@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import text
 
 from scoring import calculer_note
+from scoring.nombres import fr
 from scoring.poids import depuis_dict
 from tests.api.conftest import chercher, ids
 
@@ -62,7 +63,7 @@ def test_fiche_suit_les_poids_actifs(connecte):
     f = r.json()
     assert f["note"]["valeur"] == lacunaire["note"]
     assert f["note"]["poids_version"] == liste["poids"]["version"] == f["version"]["poids_version"]
-    assert f["verdict"][0].startswith(f"Note {lacunaire['note']:.1f}/100 ({liste['poids']['version']})")
+    assert f["verdict"][0].startswith(f"Note {fr(lacunaire['note'])}/100 ({liste['poids']['version']})")
     notees = [d for d in f["note"]["detail"] if d["ponderation"] is not None]
     assert {d["critere"]: d["ponderation"] for d in notees} == {k: v for k, v in poids.items()
                                                                   if k != "penalite_inconnu"}

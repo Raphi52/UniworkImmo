@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { lireJson } from "@/lib/api";
-import { date } from "@/lib/format";
+import { date, millesime } from "@/lib/format";
 import type { CouvertureCommune } from "@/lib/types";
 import EnTete, { useSession } from "./EnTete";
 import { Erreur, SqueletteListe, Vide } from "./Etats";
@@ -76,7 +76,7 @@ export default function Couverture() {
       <main className="page-corps">
         <h1>Couverture des données par commune</h1>
         <p>
-          Pour chaque commune, l’état de chaque couche importée : à jour (date de publication), version précédente servie après un import en échec, INCONNU (source
+          Pour chaque commune, l’état de chaque couche importée : à jour (date ou millésime de la source, puis date d’import), version précédente servie après un import en échec, INCONNU (source
           indisponible, aucune version publiée) ou manquante (jamais importée). Un critère INCONNU n’est jamais une absence de contrainte : le mode strict écarte
           ces parcelles, le mode exploration les garde avec un avertissement. Un critère peut être INCONNU alors que ses couches sont à jour : par exemple,
           aucune carte des zones inondables (TRI ou PPRI) ne couvre la commune.
@@ -127,6 +127,9 @@ export default function Couverture() {
                     {l}
                   </span>
                 ))}
+                <span className="legende-dates">
+                  date de la source <span className="date-import">puis date d’import</span>
+                </span>
               </div>
             </div>
             <div style={{ overflowX: "auto" }}>
@@ -161,12 +164,18 @@ export default function Couverture() {
                         const x = c.couches.find((y) => y.couche === k.couche);
                         if (!x) return <td key={k.couche} className="discret">—</td>;
                         return (
-                          <td key={k.couche} title={[LIBELLES_STATUT[x.statut], x.source, x.millesime && `millésime ${x.millesime}`, x.erreur].filter(Boolean).join(" · ")}>
-                            {/* À jour : la pastille pleine et la date de publication suffisent (légende au-dessus). */}
+                          <td
+                            key={k.couche}
+                            title={[LIBELLES_STATUT[x.statut], x.source, x.millesime && `source : ${x.millesime}`, x.publie_le && `importée le ${date(x.publie_le, true)}`, x.erreur]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          >
+                            {/* À jour : la pastille pleine, la date de la SOURCE, puis celle de l'import (légende au-dessus). */}
                             <span className="statut" data-statut={x.statut}>
-                              {x.statut === "a_jour" ? date(x.publie_le) : LIBELLES_STATUT[x.statut]}
+                              {x.statut !== "a_jour" ? LIBELLES_STATUT[x.statut] : x.millesime ? millesime(x.millesime) : "non datée"}
                             </span>
-                            {x.statut === "version_precedente" && x.publie_le && <div className="discret" style={{ fontSize: 11.5 }}>publiée le {date(x.publie_le)}</div>}
+                            {x.statut === "version_precedente" && x.millesime && <div className="date-source">source du {millesime(x.millesime)}</div>}
+                            {x.statut !== "INCONNU" && x.statut !== "manquante" && x.publie_le && <div className="date-import">{date(x.publie_le)}</div>}
                             {x.statut !== "a_jour" && x.dernier_essai_le && (
                               <div className="discret" style={{ fontSize: 11.5 }}>
                                 essai {x.dernier_essai_etat ?? ""} {date(x.dernier_essai_le)}

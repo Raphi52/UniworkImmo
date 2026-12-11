@@ -23,6 +23,7 @@ from typing import Any, Iterable
 from xml.sax.saxutils import escape
 
 from app.recherche import COLONNES
+from scoring.nombres import pct
 
 COLONNES_EXPORT = COLONNES + ["version_donnees"]
 DEBUTS_DANGEREUX = ("=", "+", "-", "@", "\t", "\r", "\n")
@@ -42,7 +43,7 @@ def neutraliser(valeur: Any) -> Any:
 
 def _cellule(cle: str, valeur: Any) -> Any:
     if cle == "zones":
-        valeur = "; ".join(f"{z['libelle']} ({z['famille']}) {float(z['part_pct']):.1f} %" for z in valeur)
+        valeur = "; ".join(f"{z['libelle']} ({z['famille']}) {pct(z['part_pct'])}" for z in valeur)
     elif cle == "avertissements":
         valeur = " | ".join(valeur)
     return neutraliser(valeur)

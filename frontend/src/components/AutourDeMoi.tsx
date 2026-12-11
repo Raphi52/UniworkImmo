@@ -5,11 +5,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { lireJson } from "@/lib/api";
 import { m2, nombre, reference } from "@/lib/format";
 import type { Filtres, LigneProche, Point, RechercheEnregistree, ReponseProches, Suivi, SuiviCarte } from "@/lib/types";
-import BadgeNote from "./BadgeNote";
+import BadgeNote, { EchelleNote, useEchelleDuResultat } from "./BadgeNote";
 import type { Centrage } from "./Carte";
 import EnTete, { useSession } from "./EnTete";
 import { Erreur, Inconnu, SqueletteListe, Vide } from "./Etats";
 import Fiche from "./Fiche";
+import { ZonesCourtes } from "./ListeResultats";
 import { PuceSuivi } from "./SuiviParcelle";
 
 const Carte = dynamic(() => import("./Carte"), { ssr: false });
@@ -39,7 +40,6 @@ function distance(d: number, source: Origine["source"]): string {
 }
 
 function LigneProcheVue({ l, suivi, active, choisir, source }: { l: LigneProche; suivi?: Suivi; active: boolean; choisir: () => void; source: Origine["source"] }) {
-  const zones = l.zonage === "inconnu" ? null : l.zones.slice(0, 2).map((z) => `${z.libelle ?? z.famille} ${nombre(z.part_pct)} %`).join(", ") || "hors zone du PLU";
   return (
     <li
       className="ligne ligne-proche"
@@ -66,7 +66,7 @@ function LigneProcheVue({ l, suivi, active, choisir, source }: { l: LigneProche;
         </div>
         <div className="ligne-faits">
           {m2(l.contenance_m2)}
-          {zones && ` · ${zones}`}
+          <ZonesCourtes l={l} avant=" · " />
           {l.bati === "absent" && " · sans bâti"}
           {l.bati === "present" && " · bâti"}
           {l.risque_inondation === "present" && " · inondable"}
@@ -227,6 +227,8 @@ export default function AutourDeMoi() {
     [],
   );
   const ligneFiche = resultat?.resultats.find((l) => l.id === ficheId);
+  // Même règle d'échelle que la carte principale, sur les parcelles proches affichées.
+  const { echelle, choisir: choisirEchelle } = useEchelleDuResultat(points);
 
   let liste: React.ReactNode;
   if (!origine)
@@ -249,7 +251,7 @@ export default function AutourDeMoi() {
       </ul>
     );
 
-  return (
+  const ecran = (
     <div className="page-autour">
       <EnTete moi={moi}>
         <h1 className="titre-barre">Autour de moi</h1>
@@ -331,6 +333,8 @@ export default function AutourDeMoi() {
         <div className="autour-carte">
           <Carte
             points={points}
+            echelle={echelle}
+            choisirEchelle={choisirEchelle}
             selection={ficheId}
             emprise={null}
             centrage={centrage}
@@ -365,4 +369,5 @@ export default function AutourDeMoi() {
       )}
     </div>
   );
+  return <EchelleNote.Provider value={echelle}>{ecran}</EchelleNote.Provider>;
 }

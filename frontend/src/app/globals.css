@@ -135,7 +135,14 @@ a { color: inherit; text-underline-offset: 2px; }
 }
 .ligne-titre { display: flex; align-items: baseline; gap: 6px; font-weight: 600; }
 .ligne-titre .rang { font-weight: 400; color: var(--discret); font-size: 12px; }
-.ligne-faits { margin-top: 2px; color: var(--texte-2); font-size: 12.5px; }
+.ligne-faits { margin-top: 2px; color: var(--texte-2); font-size: 12.5px; position: relative; }
+/* Code de zone : libellé long du PLU en infobulle sous la ligne au survol (masqué à l'œil seulement sinon). */
+.code-zone { text-decoration: underline dotted rgb(0 0 0 / 45%); text-underline-offset: 3px; cursor: help; }
+.libelle-zone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.code-zone:hover .libelle-zone, .ligne:focus-visible .code-zone .libelle-zone {
+  left: 0; top: calc(100% + 4px); z-index: 5; width: max-content; max-width: 100%; height: auto; overflow: visible; clip-path: none;
+  white-space: normal; padding: 5px 8px; border-radius: 5px; background: var(--texte); color: #fff; font-size: 12px; box-shadow: var(--ombre);
+}
 .puces { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .puce { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 4px; background: var(--surface-2); font-size: 11.5px; color: var(--texte-2); }
 .inconnu {
@@ -173,6 +180,11 @@ a { color: inherit; text-underline-offset: 2px; }
 .legende ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .legende li { display: flex; align-items: center; gap: 8px; }
 .legende .carre { width: 16px; height: 12px; border-radius: 2px; border: 1px solid rgb(0 0 0 / 15%); flex: none; }
+.legende .segment-echelle { height: 26px; margin: 0 0 8px; }
+.legende .segment-echelle button { font-size: 11.5px; padding: 0 8px; }
+.legende .segment-echelle button:disabled { color: var(--discret); cursor: default; }
+.legende .classe-note .bornes { font-variant-numeric: tabular-nums; }
+.legende .classe-note .effectif { margin-left: auto; color: var(--discret); font-variant-numeric: tabular-nums; }
 .legende .carre.hors { background: transparent; border: 1px solid #8a8a83; }
 .legende .carre.selection { background: transparent; border: 2.5px solid #000; }
 .legende p { margin: 6px 0 0; color: var(--discret); max-width: 220px; }
@@ -270,6 +282,11 @@ a { color: inherit; text-underline-offset: 2px; }
 .statut[data-statut="version_precedente"]::before { background: linear-gradient(90deg, var(--texte) 50%, transparent 50%); }
 .statut[data-statut="manquante"]::before { border-style: dotted; border-color: var(--discret); }
 .statut[data-statut="manquante"] { color: var(--discret); }
+/* Sous la pastille : date de la source (version précédente) puis date d'import, alignées sur le texte de la pastille. */
+.date-source, .date-import { padding-left: 12px; font-size: 11.5px; }
+.date-import { color: var(--discret); }
+.legende-dates { font-size: 12px; }
+.legende-dates .date-import { padding-left: 0; font-size: inherit; }
 .legende-statuts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 14px; font-size: 12px; color: var(--texte-2); }
 
 /* --- lot 5 : suivi, recherches enregistrées, autour de moi -------------------------------------- */

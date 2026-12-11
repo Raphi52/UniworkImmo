@@ -75,7 +75,7 @@ def test_zones_mixtes_seules_u_et_au_comptent(poids):
     assert c.etat == PRESENT
     assert c.valeur == 5000.0
     assert c.score == 1.0
-    assert "UB (U) 16.7 %" in c.explication and "N (N) 16.7 %" in c.explication
+    assert "UB (U) 16,7 %" in c.explication and "N (N) 16,7 %" in c.explication
 
 
 def test_contact_seul_ne_donne_pas_de_surface(poids):

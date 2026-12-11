@@ -28,6 +28,17 @@ export function date(x: string | null | undefined, avecHeure = false): string {
   return `${jour} ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
+/**
+ * Millésime d'une source tel que l'import l'a lu (source_version.millesime), en date courte : date ISO → « 01/09/2026 »,
+ * mois en fin de libellé (« geo-dvf 2025-12 ») → « 12/2025 », autre forme rendue telle quelle.
+ */
+export function millesime(x: string | null | undefined): string {
+  if (!x) return "—";
+  const mois = /(\d{4})-(\d{2})$/.exec(x);
+  if (mois && !/\d{4}-\d{2}-\d{2}$/.test(x)) return `${mois[2]}/${mois[1]}`;
+  return date(x);
+}
+
 /** Section et numéro cadastraux (« AR 703 »), plus lisibles que l'identifiant de 14 caractères. */
 export function reference(section: string | null, numero: string | null, id: string): string {
   if (section && numero) return `${section.replace(/^0+(?=.)/, "")} ${numero}`;

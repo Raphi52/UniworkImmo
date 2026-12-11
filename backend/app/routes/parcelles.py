@@ -30,6 +30,10 @@ PoidsRequete = Annotated[str | None, Query(max_length=400, description=(
     'Jeu de poids en JSON, mêmes champs que `poids` de la recherche, ex. {"surface_utile": 30, '
     '"absence_bati": 25, "risques": 20, "forme": 10, "marche": 15, "penalite_inconnu": 8} ; absent = defaut-v1'))]
 
+EchelleRequete = Annotated[str | None, Query(max_length=120, description=(
+    "Échelle de couleur relative au résultat : une classe « min-max » par « ; », de la plus basse à la plus haute, "
+    "ex. 93.4-97.8;97.9-99.5;99.6-99.8;99.9-99.9;100-100 (2 à 5 classes, bornes de 0 à 100)"))]
+
 
 def _fiche(conn, parcelle_id: str, poids: str | None) -> dict:
     try:
@@ -120,20 +124,26 @@ def fiche(parcelle_id: Annotated[IdParcelle, Path(description="Identifiant cadas
                 "dessinés en vectoriel, échelle et nord), faits clés, détail de la note ligne par ligne avec source "
                 "et date, zonage et règlement, risques, servitudes, prescriptions, bâti, ventes DVF, suivi de "
                 "l'utilisateur, puis les versions de sources publiées (millésime, date, licence, empreinte). "
-                "Produite en Python pur (fpdf2), sans réseau ni logiciel système. `poids` : comme la fiche.",
+                "Produite en Python pur (fpdf2), sans réseau ni logiciel système. `poids` : comme la fiche. "
+                "`echelle` : l'échelle de couleur de la carte quand elle est relative au résultat ; la parcelle et la "
+                "légende du PDF la reprennent (absente : échelle absolue 0-100).",
     response_class=Response,
     responses={200: {"description": "Fichier PDF", "content": {"application/pdf": {"schema": {
                    "type": "string", "format": "binary"}}},
                      "headers": {"Content-Disposition": {"schema": {"type": "string"},
                                                          "description": "attachment; filename=…"}}},
                **REPONSES_AUTH, 404: {"model": Erreur, "description": "Parcelle absente de la base"},
-               422: {"model": Erreur, "description": "Identifiant ou poids invalide"}},
+               422: {"model": Erreur, "description": "Identifiant, poids ou échelle invalide"}},
 )
 def fiche_en_pdf(parcelle_id: Annotated[IdParcelle, Path(description="Identifiant cadastral, 14 caractères")],
-                 u: Connecte, conn: Conn, poids: PoidsRequete = None) -> Response:
+                 u: Connecte, conn: Conn, poids: PoidsRequete = None, echelle: EchelleRequete = None) -> Response:
+    try:
+        classes = fiche_pdf.lire_echelle(echelle)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     donnees = _fiche(conn, parcelle_id, poids)
     edition = datetime.now().astimezone()
-    contenu = fiche_pdf.produire(conn, donnees, suivi.lire(conn, u.id, parcelle_id), edition)
+    contenu = fiche_pdf.produire(conn, donnees, suivi.lire(conn, u.id, parcelle_id), edition, classes)
     return Response(content=contenu, media_type="application/pdf", headers={
         "Content-Disposition": f'attachment; filename="{fiche_pdf.nom_fichier(donnees, edition)}"'})
 

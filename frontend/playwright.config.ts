@@ -31,6 +31,8 @@ export default defineConfig({
       testMatch: /mobile\.spec\.ts/,
       use: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
     },
+    // Lot 8 : lisibilité (échelle de couleur relative au résultat, nombres et zones en clair, date des sources).
+    { name: "lot8", testMatch: /lot8\.spec\.ts/ },
   ],
   webServer: [
     {

@@ -38,6 +38,9 @@ class Indisponible:
     couche: str
     raison: str
     url: str | None = None
+    # La source CONFIRME que l'objet n'existe pas (commune au RNU : aucun zonage) : le critère reste INCONNU dans
+    # la note et la couverture, mais ce n'est pas une panne (l'import n'est pas « partiel » pour autant).
+    par_nature: bool = False
 
 
 @dataclass

@@ -12,12 +12,15 @@ Polices standard du PDF (Helvetica) en codage Windows-1252 : les caractères hor
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Iterable
 
 from fpdf import FPDF
 from fpdf.fonts import FontFace
 from sqlalchemy import Connection, text
+
+from scoring.nombres import fr
 
 LARGEUR = 182.0  # mm utiles (A4 210 mm, marges 14 mm)
 MARGE = 14.0
@@ -26,8 +29,12 @@ ENCART = 35.0  # côté de l'encart de la commune, mm
 GRIS = (110, 110, 104)
 GRIS_CLAIR = (200, 200, 194)
 NOIR = (27, 27, 25)
-# Même échelle de couleur que l'interface (frontend/src/lib/notes.ts, ColorBrewer YlGnBu).
-CLASSES_NOTE = [(0, "#ffffcc"), (20, "#a1dab4"), (40, "#41b6c4"), (60, "#2c7fb8"), (80, "#253494")]
+# Mêmes palettes que l'interface (frontend/src/lib/notes.ts) : ColorBrewer YlGnBu (https://colorbrewer2.org),
+# de 1 à 5 classes.
+PALETTES = {
+    1: ["#253494"], 2: ["#edf8b1", "#2c7fb8"], 3: ["#edf8b1", "#7fcdbb", "#2c7fb8"],
+    4: ["#ffffcc", "#a1dab4", "#41b6c4", "#225ea8"], 5: ["#ffffcc", "#a1dab4", "#41b6c4", "#2c7fb8", "#253494"],
+}
 LIBELLES_CRITERES = {
     "surface_utile": "Surface en zone U ou AU", "absence_bati": "Absence de bâti", "risques": "Hors zone inondable",
     "forme": "Forme compacte", "marche": "Ventes de terrain proches",
@@ -89,12 +96,52 @@ def _rgb(hexa: str) -> tuple[int, int, int]:
     return int(hexa[1:3], 16), int(hexa[3:5], 16), int(hexa[5:7], 16)
 
 
-def couleur_note(note: float) -> tuple[int, int, int]:
-    couleur = CLASSES_NOTE[0][1]
-    for mini, c in CLASSES_NOTE:
+@dataclass(frozen=True)
+class Echelle:
+    """Échelle de couleur de la note : classes (min, max, couleur) de la plus basse à la plus haute."""
+
+    relative: bool
+    classes: tuple[tuple[float, float, str], ...]
+
+
+ECHELLE_ABSOLUE = Echelle(False, tuple((i * 20.0, (i + 1) * 20.0, c) for i, c in enumerate(PALETTES[5])))
+
+
+def lire_echelle(parametre: str | None) -> Echelle:
+    """Échelle relative au résultat de l'écran, « 93.4-97.8;97.9-99.5;… » (une classe min-max par « ; »,
+    frontend/src/lib/notes.ts echelleVersParametre) ; absente : échelle absolue 0-100. ValueError si invalide."""
+    if not parametre:
+        return ECHELLE_ABSOLUE
+    morceaux = parametre.split(";")
+    if not 2 <= len(morceaux) <= 5:
+        raise ValueError("échelle : de 2 à 5 classes « min-max » séparées par « ; »")
+    bornes: list[tuple[float, float]] = []
+    for m in morceaux:
+        a, sep, b = m.partition("-")
+        mini, maxi = float(a), float(b or "nan")
+        if not sep or not 0 <= mini <= maxi <= 100 or (bornes and mini <= bornes[-1][1]):
+            raise ValueError(f"échelle : classe « {m} » invalide (bornes de 0 à 100, croissantes et disjointes)")
+        bornes.append((mini, maxi))
+    palette = PALETTES[len(bornes)]
+    return Echelle(True, tuple((a, b, palette[i]) for i, (a, b) in enumerate(bornes)))
+
+
+def couleur_note(note: float, echelle: Echelle = ECHELLE_ABSOLUE) -> tuple[int, int, int]:
+    couleur = echelle.classes[0][2]
+    for mini, _, c in echelle.classes:
         if note >= mini:
             couleur = c
     return _rgb(couleur)
+
+
+def texte_sur(rgb: tuple[int, int, int]) -> tuple[int, int, int]:
+    """Blanc sur les teintes foncées (luminance relative WCAG < 0,3), comme les pastilles de l'interface."""
+    lin = [c / 255 / 12.92 if c / 255 <= 0.03928 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return (255, 255, 255) if 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] < 0.3 else NOIR
+
+
+def _bornes(mini: float, maxi: float) -> str:
+    return fr(mini) if mini == maxi else f"{fr(mini)} – {fr(maxi)}"
 
 
 def _reference(f: dict) -> str:
@@ -214,7 +261,7 @@ def _tableau(pdf: _Pdf, entetes: list[str], lignes: list[list[str]], largeurs: t
                 r.cell(_t(c))
 
 
-def _entete(pdf: _Pdf, f: dict, suivi: dict | None, edition: datetime) -> None:
+def _entete(pdf: _Pdf, f: dict, suivi: dict | None, edition: datetime, echelle: Echelle) -> None:
     pdf.set_font("helvetica", "B", 7.2)
     pdf.set_text_color(*GRIS)
     pdf.cell(LARGEUR / 2, 4, "UNIWORK IMMO  ·  FICHE PARCELLE")
@@ -234,12 +281,13 @@ def _entete(pdf: _Pdf, f: dict, suivi: dict | None, edition: datetime) -> None:
     x = MARGE + LARGEUR - 32
     if f["note"]:
         n = float(f["note"]["valeur"])
-        pdf.set_fill_color(*couleur_note(n))
+        fond = couleur_note(n, echelle)
+        pdf.set_fill_color(*fond)
         pdf.set_draw_color(160, 160, 150)
         pdf.rect(x, y, 32, 14, style="DF", round_corners=True, corner_radius=1.5)
         pdf.set_xy(x, y + 1.2)
         pdf.set_font("helvetica", "B", 17)
-        pdf.set_text_color(*((255, 255, 255) if n >= 60 else NOIR))
+        pdf.set_text_color(*texte_sur(fond))
         pdf.cell(32, 8, _nombre(n, 1), align="C")
         pdf.set_xy(x, y + 8.6)
         pdf.set_font("helvetica", "", 6.3)
@@ -283,7 +331,7 @@ def _verdict(pdf: _Pdf, f: dict) -> None:
     pdf.line(MARGE, haut, MARGE, pdf.get_y() - 1.2)
 
 
-def _carte(pdf: _Pdf, f: dict, carte: dict | None) -> None:
+def _carte(pdf: _Pdf, f: dict, carte: dict | None, echelle: Echelle) -> None:
     _titre_section(pdf, "Carte de situation", "cadastre et PLU importés · Lambert-93")
     x0m, y0m, w, h = MARGE, pdf.get_y(), LARGEUR, CARTE_H
     pdf.set_draw_color(*GRIS)
@@ -346,7 +394,7 @@ def _carte(pdf: _Pdf, f: dict, carte: dict | None) -> None:
             pdf.cell(lw, 4, libelle, align="C", fill=True)
         # La parcelle : couleur de sa note, contour noir épais.
         note = f["note"]["valeur"] if f["note"] else None
-        pdf.set_fill_color(*(couleur_note(note) if note is not None else (255, 255, 255)))
+        pdf.set_fill_color(*(couleur_note(note, echelle) if note is not None else (255, 255, 255)))
         pdf.set_draw_color(0, 0, 0)
         pdf.set_line_width(0.7)
         for geo in cible:
@@ -368,7 +416,7 @@ def _carte(pdf: _Pdf, f: dict, carte: dict | None) -> None:
     _encart_commune(pdf, carte, x0m + w - ENCART - 2, y0m + 2)
     _echelle_nord(pdf, k, x0m, y0m, w, h)
     pdf.set_y(y0m + h + 1.5)
-    _legende_carte(pdf, note)
+    _legende_carte(pdf, note, echelle)
 
 
 def _encart_commune(pdf: _Pdf, carte: dict, x: float, y: float) -> None:
@@ -428,7 +476,7 @@ def _echelle_nord(pdf: _Pdf, k: float, x: float, y: float, w: float, h: float) -
     pdf.cell(6, 3.5, "N", align="C")
 
 
-def _legende_carte(pdf: _Pdf, note: float | None) -> None:
+def _legende_carte(pdf: _Pdf, note: float | None, echelle: Echelle) -> None:
     pdf.set_font("helvetica", "", 7)
     pdf.set_text_color(*GRIS)
     x, y = MARGE, pdf.get_y() + 0.8
@@ -451,11 +499,19 @@ def _legende_carte(pdf: _Pdf, note: float | None) -> None:
         pdf.cell(pdf.get_string_width(_t(libelle)) + 1, 4, _t(libelle))
         x += 7 + pdf.get_string_width(_t(libelle)) + 5
 
-    case(couleur_note(note) if note is not None else (255, 255, 255), (0, 0, 0), 0.6, False,
+    case(couleur_note(note, echelle) if note is not None else (255, 255, 255), (0, 0, 0), 0.6, False,
          "la parcelle (couleur de sa note)")
     case(None, (150, 150, 144), 0.15, False, "autres parcelles")
     case((214, 214, 208), (170, 170, 164), 0.1, False, "bâti")
     case(None, (70, 70, 66), 0.3, True, "limite de zone du PLU (libellé)")
+    # Échelle de la note : celle de la carte de l'écran d'où la fiche a été éditée.
+    x, y = MARGE, y + 5
+    titre = "Note, échelle relative au résultat :" if echelle.relative else "Note, échelle absolue 0-100 :"
+    pdf.set_xy(x, y - 0.4)
+    pdf.cell(pdf.get_string_width(_t(titre)) + 1, 4, _t(titre))
+    x += pdf.get_string_width(_t(titre)) + 4
+    for mini, maxi, couleur in reversed(echelle.classes):
+        case(_rgb(couleur), (150, 150, 144), 0.15, False, _bornes(mini, maxi))
     pdf.set_y(y + 5)
 
 
@@ -615,8 +671,10 @@ def _sources(pdf: _Pdf, f: dict, sources: list[Any]) -> None:
                 gris=True)
 
 
-def produire(conn: Connection, fiche: dict, suivi: dict | None = None, edition: datetime | None = None) -> bytes:
-    """PDF de la fiche ``fiche`` (sortie de ``app.fiche.lire_fiche``) ; ``suivi`` de l'utilisateur s'il existe."""
+def produire(conn: Connection, fiche: dict, suivi: dict | None = None, edition: datetime | None = None,
+             echelle: Echelle = ECHELLE_ABSOLUE) -> bytes:
+    """PDF de la fiche ``fiche`` (sortie de ``app.fiche.lire_fiche``) ; ``suivi`` de l'utilisateur s'il existe ;
+    ``echelle`` : échelle de couleur de la carte de l'écran (``lire_echelle``)."""
     edition = edition or datetime.now().astimezone()
     pdf = _Pdf(orientation="P", unit="mm", format="A4")
     pdf.core_fonts_encoding = "windows-1252"
@@ -628,9 +686,9 @@ def produire(conn: Connection, fiche: dict, suivi: dict | None = None, edition: 
     pdf.pied = (f"Uniwork Immo · {fiche['reference']['commune']} {_reference(fiche)} ({fiche['id']}) · "
                 f"données {fiche['version']['donnees']} · éditée le {edition:%d/%m/%Y %H:%M}")
     pdf.add_page()
-    _entete(pdf, fiche, suivi, edition)
+    _entete(pdf, fiche, suivi, edition, echelle)
     _verdict(pdf, fiche)
-    _carte(pdf, fiche, _donnees_carte(conn, fiche["id"], LARGEUR / CARTE_H))
+    _carte(pdf, fiche, _donnees_carte(conn, fiche["id"], LARGEUR / CARTE_H), echelle)
     _faits(pdf, fiche)
     _detail_note(pdf, fiche)
     _zonage(pdf, fiche)
@@ -649,4 +707,4 @@ def nom_fichier(fiche: dict, edition: datetime | None = None) -> str:
     return f"uniwork-fiche-{fiche['id']}-{edition:%Y%m%d-%H%M}.pdf"
 
 
-__all__ = ["produire", "nom_fichier", "couleur_note"]
+__all__ = ["ECHELLE_ABSOLUE", "Echelle", "couleur_note", "lire_echelle", "nom_fichier", "produire"]

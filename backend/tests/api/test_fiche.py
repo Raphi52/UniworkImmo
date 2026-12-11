@@ -16,7 +16,8 @@ def fiche(c, pid: str) -> dict:
 def test_fiche_parcelle_mixte(connecte):
     f = fiche(connecte, "99001000AA0005")
     assert len(f["verdict"]) == 3
-    assert f["verdict"][0].startswith("Note ") and "5000 m² en zone U ou AU" in f["verdict"][0]
+    assert f["verdict"][0].startswith("Note ") and "5\u202f000 m² en zone U ou AU" in f["verdict"][0]
+    assert "1AU « à urbaniser » 67 %" in f["verdict"][0]  # code du PLU suivi de son libellé long
     assert f["verdict"][2].startswith("À vérifier") and "constructibilité" in f["verdict"][2]
     assert f["reference"] == {"code_insee": "99001", "commune": "Synthèse", "prefixe": "000", "section": "AA",
                               "numero": "0005"}

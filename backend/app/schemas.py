@@ -174,6 +174,8 @@ class Recherche(Filtres):
 
 class ZonePart(BaseModel):
     libelle: str | None
+    libelong: str | None = Field(None, description="Libellé long de la zone dans le PLU (Géoportail de l'urbanisme), "
+                                                   "quand la source le donne")
     famille: str
     part_pct: float
 

@@ -13,6 +13,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from scoring.composantes import INCONNU, TOUTES, Composante, EntreeParcelle
+from scoring.nombres import fr, m2
 from scoring.poids import JeuDePoids
 
 
@@ -72,7 +73,7 @@ def noter(e: EntreeParcelle, poids: JeuDePoids, refs: dict[str, list[RefSource |
         points = _points(c, poids)
         libelle = c.explication
         if c.etat == INCONNU:
-            libelle = (f"INCONNU — {c.explication} : pénalité de {poids.penalite_inconnu} points "
+            libelle = (f"INCONNU — {c.explication} : pénalité de {fr(poids.penalite_inconnu, 2)} points "
                        "(une donnée absente n'est pas une absence de contrainte)")
         detail.append({
             "critere": c.cle,
@@ -91,11 +92,11 @@ def noter(e: EntreeParcelle, poids: JeuDePoids, refs: dict[str, list[RefSource |
     source, date, versions = _ligne_source(refs.get("surface_cadastrale", []))
     mini, maxi = poids.parametres["surface_min_m2"], poids.parametres["surface_max_m2"]
     if e.contenance_m2 is None:
-        texte = f"surface cadastrale non renseignée ; surface géométrique {e.surface_geom_m2:.0f} m²"
+        texte = f"surface cadastrale non renseignée ; surface géométrique {m2(e.surface_geom_m2)}"
     else:
         dedans = "dans" if mini <= e.contenance_m2 <= maxi else "hors de"
-        texte = (f"surface cadastrale {e.contenance_m2} m² ({dedans} {mini}-{maxi} m², bornes incluses) ; "
-                 f"surface géométrique {e.surface_geom_m2:.0f} m²")
+        texte = (f"surface cadastrale {m2(e.contenance_m2)} ({dedans} la fourchette de {fr(mini, 0)} à {m2(maxi)}, "
+                 f"bornes incluses) ; surface géométrique {m2(e.surface_geom_m2)}")
     detail.append({"critere": "info:surfaces", "etat": None, "valeur": e.contenance_m2, "unite": "m²",
                    "score": None, "ponderation": None, "points": None, "libelle": texte,
                    "source": source, "date": date, "versions": versions})

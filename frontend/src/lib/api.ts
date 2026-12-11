@@ -25,9 +25,17 @@ function detail(corps: unknown, statut: number): string {
   return `erreur ${statut}`;
 }
 
-/** Une session expirée renvoie vers la connexion, en gardant la page à rouvrir. Rechargement complet voulu : l'état de l'ancienne session est jeté. */
+/** Redirection déjà lancée : les autres 401 de la même page (appels simultanés) ne la relancent pas. */
+let redirectionLancee = false;
+
+/**
+ * Une session expirée renvoie vers la connexion, en gardant la page à rouvrir. Rechargement complet voulu : l'état de
+ * l'ancienne session est jeté. Une seule fois par page : une seconde navigation annulerait la première (constaté :
+ * deux 401 simultanés sur /couverture, deux chargements de /connexion, le second effaçait la saisie du premier).
+ */
 function versConnexion() {
-  if (typeof window === "undefined" || window.location.pathname.startsWith("/connexion")) return;
+  if (redirectionLancee || typeof window === "undefined" || window.location.pathname.startsWith("/connexion")) return;
+  redirectionLancee = true;
   const suite = encodeURIComponent(window.location.pathname + window.location.search);
   window.location.assign(new URL(`/connexion?suite=${suite}`, window.location.origin));
 }

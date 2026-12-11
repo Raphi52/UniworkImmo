@@ -328,8 +328,8 @@ LEFT JOIN LATERAL (
   LEFT JOIN parcelle_note pn ON pn.parcelle_id = p.id AND pn.poids_version = :pv
   CROSS JOIN LATERAL (SELECT ST_Transform(ST_PointOnSurface(p.geom), 4326) AS c) pt
   CROSS JOIN LATERAL (
-    SELECT coalesce(json_agg(json_build_object('libelle', zu.libelle, 'famille', pz.famille,
-                                               'part_pct', round(pz.part_pct::numeric, 1))
+    SELECT coalesce(json_agg(json_build_object('libelle', zu.libelle, 'libelong', nullif(zu.libelong, ''),
+                                               'famille', pz.famille, 'part_pct', round(pz.part_pct::numeric, 1))
                              ORDER BY pz.part_pct DESC, zu.libelle), '[]'::json) AS zones,
            least(100, sum(pz.part_pct) FILTER (WHERE pz.famille IN ('U', 'AU'))) AS part_u_au
     FROM parcelle_zone pz JOIN zone_urba zu ON zu.id = pz.zone_id

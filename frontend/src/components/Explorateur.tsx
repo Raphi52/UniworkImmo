@@ -7,6 +7,7 @@ import { depuisApi, filtresVides, nbFiltresActifs, versApi, type EtatFiltres } f
 import { date, nombre } from "@/lib/format";
 import { POIDS_DEFAUT, memesPoids } from "@/lib/poids";
 import type { Commune, Ligne, Poids, Point, ReponsePoints, ReponseRecherche, Suivi, SuiviCarte, Visite } from "@/lib/types";
+import { EchelleNote, useEchelleDuResultat } from "./BadgeNote";
 import BarreFiltres from "./BarreFiltres";
 import type { Centrage } from "./Carte";
 import EnTete, { useSession } from "./EnTete";
@@ -163,6 +164,8 @@ export default function Explorateur() {
   const points = lesPoints?.valeur ?? null;
   const chargementPoints = saisieEnAttente || lesPoints?.cle !== clePoints;
   const rangs = useMemo(() => new Map((points ?? []).map((p, i) => [p[0], i])), [points]);
+  // Une seule échelle de couleur pour la carte (tuiles et points), la liste et la fiche : celle de tout le résultat.
+  const { echelle, choisir: choisirEchelle } = useEchelleDuResultat(points);
 
   const choisirLigne = useCallback((l: Ligne) => {
     setActiveId(l.id);
@@ -279,7 +282,7 @@ export default function Explorateur() {
       </div>
     );
 
-  return (
+  const ecran = (
     <div className="ecran">
       <EnTete moi={moi}>
         {etat && communes ? (
@@ -351,6 +354,8 @@ export default function Explorateur() {
         <div className="zone-carte">
           <Carte
             points={points}
+            echelle={echelle}
+            choisirEchelle={choisirEchelle}
             selection={activeId}
             emprise={empriseCarte}
             centrage={centrage}
@@ -363,4 +368,5 @@ export default function Explorateur() {
       </div>
     </div>
   );
+  return <EchelleNote.Provider value={echelle}>{ecran}</EchelleNote.Provider>;
 }

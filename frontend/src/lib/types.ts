@@ -54,6 +54,8 @@ export interface Filtres {
 
 export interface ZonePart {
   libelle: string | null;
+  /** Libellé long du PLU (Géoportail de l'urbanisme), quand la source le donne. */
+  libelong?: string | null;
   famille: string;
   part_pct: number;
 }

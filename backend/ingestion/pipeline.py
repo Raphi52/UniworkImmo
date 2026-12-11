@@ -57,6 +57,8 @@ class Journal:
             self.sortie(f"[{_maintenant():%H:%M:%S}] {commune} {etape:<24} {etat:<12} {duree:7.1f} s  {resume}")
 
 
+# Couche que la source dit inexistante (commune au RNU : aucun zonage) : INCONNUE pour la note, pas une panne.
+ABSENTE_PAR_NATURE = "absente_par_nature"
 CLE_VERROU_IMPORT = 7_315_202_612  # pg_advisory_lock : un seul import (run, refresh) à la fois par base
 
 
@@ -91,6 +93,12 @@ def ouvrir_job(engine: Engine, commande: str, communes: list[str]) -> int:
     with engine.begin() as conn:
         return conn.execute(text("INSERT INTO import_job (commande, communes) VALUES (:c, :k) RETURNING id"),
                             {"c": commande, "k": communes}).scalar_one()
+
+
+def etat_du_job(bilans: dict[str, dict[str, Any]]) -> str:
+    """État d'un import d'après celui de ses communes : un échec l'emporte, puis un import partiel."""
+    etats = {b["etat"] for b in bilans.values()}
+    return "echec" if "echec" in etats else ("partiel" if "partiel" in etats else "reussi")
 
 
 def fermer_job(engine: Engine, job_id: int, etat: str, journal: Journal, erreurs: list, compteurs: dict) -> None:
@@ -251,8 +259,9 @@ def importer_commune(engine: Engine, job_id: int, insee: str, entrepot: Entrepot
                 continue
             version_id = _creer_version(engine, job_id, insee, el, entrepot)
             if isinstance(el, Indisponible):
-                bilan["couches"][el.couche] = {"etat": "indisponible", "raison": el.raison, "version": version_id}
-                journal.noter(insee, el.couche, "indisponible", duree_extraction, raison=el.raison[:160])
+                etat = ABSENTE_PAR_NATURE if el.par_nature else "indisponible"
+                bilan["couches"][el.couche] = {"etat": etat, "raison": el.raison, "version": version_id}
+                journal.noter(insee, el.couche, etat, duree_extraction, raison=el.raison[:160])
                 continue
             couche = COUCHES[el.couche]
             if el.donnees is None:  # couche d'information sans objets
@@ -294,13 +303,13 @@ def importer_commune(engine: Engine, job_id: int, insee: str, entrepot: Entrepot
         bilan["couches"]["mutation_parcelle"] = {**bilan["couches"]["mutation_parcelle"], "etat": "echec",
                                                  "raison": raison}
     etats = {c["etat"] for c in bilan["couches"].values()}
-    if bilan["etat"] != "echec" and etats - {"validee", "inchangee"}:
+    if bilan["etat"] != "echec" and etats - {"validee", "inchangee", ABSENTE_PAR_NATURE}:
         bilan["etat"] = "partiel"
     if ctx.geom_l93 is None:
         bilan["etat"] = "echec"
         return bilan
     if incremental and not validees:
-        if etats <= {"inchangee"}:
+        if etats <= {"inchangee", ABSENTE_PAR_NATURE}:
             bilan["etat"] = "inchangee"
         journal.noter(insee, "publication", "sans_objet", 0,
                       raison="aucune couche nouvelle : la version publiée reste servie")

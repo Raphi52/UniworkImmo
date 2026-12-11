@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from scoring.nombres import fr, m2, pct
+
 PRESENT, ABSENT, INCONNU = "present", "absent", "inconnu"
 FAMILLES_CONSTRUCTIBLES = ("U", "AU")
 
@@ -89,7 +91,7 @@ def surface_utile(e: EntreeParcelle, p: dict[str, Any]) -> Composante:
                           "parcelle hors de toute zone du document d'urbanisme chargé")
     su = round(sum(z.m2 for z in recouvrements if z.categorie in FAMILLES_CONSTRUCTIBLES), 1)
     part = round(sum(z.pct for z in recouvrements if z.categorie in FAMILLES_CONSTRUCTIBLES), 1)
-    detail = ", ".join(f"{z.libelle} ({z.categorie}) {z.pct:.1f} %" for z in recouvrements)
+    detail = ", ".join(f"{z.libelle} ({z.categorie}) {pct(z.pct)}" for z in recouvrements)
     if su <= 0:
         return Composante("surface_utile", ABSENT, 0.0, 0.0, "m²",
                           f"aucune surface en zone U ou AU ; zonage : {detail}")
@@ -97,8 +99,8 @@ def surface_utile(e: EntreeParcelle, p: dict[str, Any]) -> Composante:
     position = "dans" if dans_bornes(su, mini, maxi) else "hors de"
     return Composante(
         "surface_utile", PRESENT, score_surface(su, p), su, "m²",
-        f"{su:.0f} m² en zone U/AU ({part:.1f} % de la parcelle), {position} la fourchette "
-        f"{mini}-{maxi} m² (bornes incluses) ; zonage : {detail}",
+        f"{m2(su, 1)} en zone U/AU ({pct(part)} de la parcelle), {position} la fourchette "
+        f"de {fr(mini, 0)} à {m2(maxi)} (bornes incluses) ; zonage : {detail}",
     )
 
 
@@ -119,7 +121,7 @@ def absence_bati(e: EntreeParcelle, p: dict[str, Any]) -> Composante:
     return Composante(
         "absence_bati", PRESENT, arrondi_score(1.0 - part / seuil), part, "% emprise",
         f"{len(recouvrements)} bâtiment(s) identifié(s) ({', '.join(origines)}), emprise "
-        f"{e.bati_emprise_m2:.0f} m² soit {part:.1f} % de la parcelle (score nul à {seuil:.0f} %)" + note_contact,
+        f"{m2(e.bati_emprise_m2)} soit {pct(part)} de la parcelle (score nul à {pct(seuil, 0)})" + note_contact,
     )
 
 
@@ -138,7 +140,7 @@ def risques(e: EntreeParcelle, p: dict[str, Any]) -> Composante:
         return Composante("risques", ABSENT, 1.0, None, "niveau",
                           "hors zone inondable identifiée" + note_contact)
     pire = min(recouvrements, key=lambda r: float(scores.get(r.categorie, 0.0)))
-    liste = ", ".join(f"{r.libelle} {r.pct:.1f} %" for r in sorted(recouvrements, key=lambda r: -r.pct))
+    liste = ", ".join(f"{r.libelle} {pct(r.pct)}" for r in sorted(recouvrements, key=lambda r: -r.pct))
     return Composante(
         "risques", PRESENT, arrondi_score(float(scores.get(pire.categorie, 0.0))), round(pire.pct, 1), "% parcelle",
         f"en zone inondable : {liste} ; niveau retenu « {pire.categorie} »" + note_contact,
@@ -151,7 +153,7 @@ def forme(e: EntreeParcelle, p: dict[str, Any]) -> Composante:
     ref = float(p["compacite_reference"])
     return Composante(
         "forme", PRESENT, arrondi_score(e.compacite / ref), round(e.compacite, 3), "compacité",
-        f"compacité {e.compacite:.3f} (carré = {ref}, disque = 1)",
+        f"compacité {fr(e.compacite, 3)} (carré = {fr(ref, 3)}, disque = 1)",
     )
 
 
@@ -162,11 +164,11 @@ def marche(e: EntreeParcelle, p: dict[str, Any]) -> Composante:
     n = e.ventes_fiables_proches
     if n == 0:
         return Composante("marche", ABSENT, 0.0, 0.0, "ventes",
-                          f"aucune vente de terrain nu à lien fiable à moins de {rayon} m")
-    prix = f", prix médian {e.prix_m2_median:.0f} €/m²" if e.prix_m2_median is not None else ""
+                          f"aucune vente de terrain nu à lien fiable à moins de {fr(rayon, 0)} m")
+    prix = f", prix médian {fr(e.prix_m2_median, 0)} €/m²" if e.prix_m2_median is not None else ""
     return Composante(
         "marche", PRESENT, arrondi_score(n / float(p["marche_ventes_pour_score_max"])), float(n), "ventes",
-        f"{n} vente(s) de terrain nu à lien fiable à moins de {rayon} m{prix}",
+        f"{n} vente(s) de terrain nu à lien fiable à moins de {fr(rayon, 0)} m{prix}",
     )
 
 

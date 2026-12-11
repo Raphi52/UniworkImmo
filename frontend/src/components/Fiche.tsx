@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { ErreurApi, lireJson } from "@/lib/api";
 import { libelleNiveau } from "@/lib/filtres";
 import { date, dates, eur, m2, m2Dixieme, nombre, note as fNote, pct, points as fPoints, reference } from "@/lib/format";
+import { echelleVersParametre } from "@/lib/notes";
 import { LIBELLES_CRITERES } from "@/lib/poids";
 import type { ContrainteFiche, Fiche as TFiche, LigneNote, Poids, Suivi } from "@/lib/types";
-import BadgeNote from "./BadgeNote";
+import BadgeNote, { EchelleNote } from "./BadgeNote";
 import { Erreur, Inconnu } from "./Etats";
 import { BlocSuivi } from "./SuiviParcelle";
 
@@ -141,7 +142,10 @@ export default function Fiche({
   }, [fermer]);
 
   const f = fiche?.id === id ? fiche : null;
-  const pdf = `/api/parcelles/${encodeURIComponent(id)}/pdf${cle ? `?poids=${encodeURIComponent(cle)}` : ""}`;
+  // Le PDF reprend les poids actifs et l'échelle de couleur de l'écran (la parcelle y a la couleur de la carte).
+  const echelle = echelleVersParametre(useContext(EchelleNote));
+  const parametres = new URLSearchParams([...(cle ? [["poids", cle]] : []), ...(echelle ? [["echelle", echelle]] : [])]).toString();
+  const pdf = `/api/parcelles/${encodeURIComponent(id)}/pdf${parametres ? `?${parametres}` : ""}`;
   const changerSuivi = (s: Suivi | null) => {
     setFiche((x) => (x && x.id === id ? { ...x, suivi: s } : x));
     suiviChange?.(id, s);

@@ -1,20 +1,43 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { libelleNiveau } from "@/lib/filtres";
 import { date, m2, nombre, pct, reference } from "@/lib/format";
-import type { Ligne, ReponseRecherche, Suivi } from "@/lib/types";
+import type { Ligne, ReponseRecherche, Suivi, ZonePart } from "@/lib/types";
 import BadgeNote from "./BadgeNote";
 import { Inconnu } from "./Etats";
 import { PuceSuivi } from "./SuiviParcelle";
 
-function zonesCourtes(l: Ligne): string {
-  if (l.zonage === "inconnu") return "";
-  if (!l.zones.length) return "hors zone du PLU";
-  return l.zones
-    .slice(0, 2)
-    .map((z) => `${z.libelle ?? z.famille} ${nombre(z.part_pct)} %`)
-    .join(", ");
+/** Code de zone du PLU ; son libellé long (quand la source le donne) en infobulle au survol, lu aussi par les lecteurs d'écran. */
+function CodeZone({ z }: { z: ZonePart }) {
+  const code = z.libelle ?? z.famille;
+  if (!z.libelong) return <>{code}</>;
+  return (
+    <span className="code-zone">
+      {code}
+      <span className="libelle-zone" role="tooltip">
+        {" "}
+        {z.libelong}
+      </span>
+    </span>
+  );
+}
+
+/** Deux premières zones de la parcelle et leur part (« UP 100 % »), rien si le zonage est INCONNU. */
+export function ZonesCourtes({ l, avant = "" }: { l: Pick<Ligne, "zonage" | "zones">; avant?: string }) {
+  if (l.zonage === "inconnu") return null;
+  if (!l.zones.length) return <>{avant}hors zone du PLU</>;
+  return (
+    <>
+      {avant}
+      {l.zones.slice(0, 2).map((z, i) => (
+        <Fragment key={i}>
+          {i > 0 && ", "}
+          <CodeZone z={z} /> {nombre(z.part_pct)} %
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 function LigneResultat({
@@ -40,7 +63,6 @@ function LigneResultat({
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: "nearest" });
   }, [active]);
-  const zones = zonesCourtes(l);
   const autres = l.avertissements.filter((a) => a.startsWith("gardée malgré"));
   return (
     <li
@@ -78,7 +100,7 @@ function LigneResultat({
         </div>
         <div className="ligne-faits">
           {m2(l.contenance_m2)}
-          {zones && ` · ${zones}`}
+          <ZonesCourtes l={l} avant=" · " />
           {l.bati === "absent" && " · sans bâti"}
           {l.bati === "present" && ` · bâti ${pct(l.bati_emprise_pct)}`}
           {l.risque_inondation === "present" && ` · inondable (${(l.risque_niveaux ?? "").split(", ").map(libelleNiveau).join(", ")})`}

@@ -148,7 +148,7 @@ def _extraire_urbanisme(ctx: ContexteCommune) -> list[Lot | Indisponible]:
         # n'existe : la constructibilité s'apprécie au cas par cas. Zonage et prescriptions sont
         # INCONNUS (jamais « hors zone U » ni « sans prescription »).
         raison = (RAISON_RNU if rnu else RAISON_SANS_DOCUMENT)
-        return lots + [Indisponible(c, raison, f"{BASE}/municipality?insee={ctx.insee}")
+        return lots + [Indisponible(c, raison, f"{BASE}/municipality?insee={ctx.insee}", par_nature=rnu)
                        for c in ("zone_urba", "prescription")]
 
     zones, prescriptions, bruts = [], [], [brut_docs]

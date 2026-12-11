@@ -96,7 +96,9 @@ def commande_territoire(args: argparse.Namespace) -> int:
 
 def _importer(args: argparse.Namespace, incremental: bool) -> int:
     from ingestion.brut import Entrepot
-    from ingestion.pipeline import Journal, VerrouOccupe, fermer_job, importer_communes, ouvrir_job, verrou_import
+    from ingestion.pipeline import (
+        Journal, VerrouOccupe, etat_du_job, fermer_job, importer_communes, ouvrir_job, verrou_import,
+    )
     from scoring import charger_poids
 
     communes = _cible(args)
@@ -122,8 +124,7 @@ def _importer(args: argparse.Namespace, incremental: bool) -> int:
                 fermer_job(engine, job_id, "echec", journal, [{"interruption": repr(exc)}], {"bilans": bilans})
                 raise
             erreurs = [{"commune": insee, **e} for insee, b in bilans.items() for e in b["erreurs"]]
-            etats = {b["etat"] for b in bilans.values()}
-            etat = "echec" if "echec" in etats else ("partiel" if "partiel" in etats else "reussi")
+            etat = etat_du_job(bilans)
             duree = round(time.perf_counter() - t0, 1)
             with engine.connect() as conn:
                 taille = conn.execute(text("SELECT pg_database_size(current_database())")).scalar()

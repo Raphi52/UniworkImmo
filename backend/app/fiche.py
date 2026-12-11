@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import Connection, text
 
 from app.recherche import POIDS_DEFAUT, criteres_connus, version_donnees
+from scoring.nombres import fr, m2, pct
 from scoring.note import calculer_note
 from scoring.poids import JeuDePoids
 
@@ -116,7 +117,7 @@ def _reponderer(note: float, comp: dict, detail: list[dict], poids: JeuDePoids) 
             continue
         if d.get("etat") == "inconnu":
             points = -poids.penalite_inconnu
-            libelle = PENALITE.sub(f"pénalité de {poids.penalite_inconnu.normalize():f} points", d.get("libelle") or "")
+            libelle = PENALITE.sub(f"pénalité de {fr(poids.penalite_inconnu, 2)} points", d.get("libelle") or "")
         else:
             points = (poids.ponderations[cle] * Decimal(str(d.get("score") or 0))).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -126,6 +127,14 @@ def _reponderer(note: float, comp: dict, detail: list[dict], poids: JeuDePoids) 
     return float(calculer_note(comp, poids)), lignes
 
 
+def _zone_en_clair(z: dict) -> str:
+    """« UP « Zone d'intérêt paysager… » 100 % » : le code du PLU suivi de son libellé long quand la source le donne."""
+    nom = z["libelle"] or z["famille"]
+    if z.get("libelong"):
+        nom += f" « {z['libelong']} »"
+    return f"{nom} {pct(z['part_pct'], 0)}"
+
+
 def _verdict(p: Any, note_valeur: float | None, poids: JeuDePoids, comp: dict, zones: list[dict],
              risques: list[dict], servitudes: list[dict], bati: dict, ventes: dict,
              criteres: dict[str, bool]) -> list[str]:
@@ -133,15 +142,15 @@ def _verdict(p: Any, note_valeur: float | None, poids: JeuDePoids, comp: dict, z
         return (comp.get(cle) or {}).get("etat") or "inconnu"
 
     # 1. Intérêt : note, surface et zonage.
-    note = f"Note {note_valeur:.1f}/100 ({poids.version})" if note_valeur is not None else "Note non calculée"
-    surface = f"{p.contenance_m2} m² cadastraux" if p.contenance_m2 is not None else "surface cadastrale inconnue"
+    note = f"Note {fr(note_valeur)}/100 ({poids.version})" if note_valeur is not None else "Note non calculée"
+    surface = f"{m2(p.contenance_m2)} cadastraux" if p.contenance_m2 is not None else "surface cadastrale inconnue"
     recouvrements = [z for z in zones if z["etat"] == "recouvrement"]
     if etat("surface_utile") == "inconnu":
         zonage = "zonage INCONNU"
     else:
         su = (comp.get("surface_utile") or {}).get("valeur") or 0
-        detail = ", ".join(f"{z['libelle']} {z['part_pct']:.0f} %" for z in recouvrements[:3])
-        zonage = f"{float(su):.0f} m² en zone U ou AU" + (f" ({detail})" if detail else "")
+        detail = ", ".join(_zone_en_clair(z) for z in recouvrements[:3])
+        zonage = f"{m2(su, 1)} en zone U ou AU" + (f" ({detail})" if detail else "")
     ligne1 = f"{note} — {surface}, {zonage}."
 
     # 2. Contraintes identifiées.
@@ -151,7 +160,7 @@ def _verdict(p: Any, note_valeur: float | None, poids: JeuDePoids, comp: dict, z
         b = "aucun bâtiment identifié"
     else:
         n = sum(1 for x in bati["batiments"] if x["etat"] == "recouvrement")
-        b = f"{n} bâtiment(s) identifié(s), {bati['emprise_pct'] or 0:.0f} % d'emprise"
+        b = f"{n} bâtiment(s) identifié(s), {pct(bati['emprise_pct'] or 0, 0)} d'emprise"
     r_recouvre = [r for r in risques if r["etat"] != "contact"]
     if etat("risques") == "inconnu":
         r = "risque inondation INCONNU"

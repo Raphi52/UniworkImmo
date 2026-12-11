@@ -3,7 +3,8 @@
 import maplibregl, { type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { CLASSES_NOTE, expressionCouleur } from "@/lib/notes";
+import { nombre } from "@/lib/format";
+import { ECHELLE_ABSOLUE, bornes, expressionCouleur, type Echelle, type ModeEchelle } from "@/lib/notes";
 import { STATUTS } from "@/lib/suivi";
 import type { Point, StatutSuivi, SuiviCarte } from "@/lib/types";
 import { IconeSuivi } from "./SuiviParcelle";
@@ -19,6 +20,10 @@ export const ZOOM_TUILES = 14; // l'API ne sert pas de tuile de parcelles en des
 
 const COUCHE = { source: "parcelles", sourceLayer: "parcelles" } as const;
 const VIDE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+/** Couleur des parcelles du résultat (état « r » des tuiles), transparente hors résultat. */
+const couleurTuiles = (echelle: Echelle) => ["case", ["boolean", ["feature-state", "r"], false], expressionCouleur(echelle, ["to-number", ["feature-state", "note"], 0]), "rgba(0,0,0,0)"];
+const couleurPoints = (echelle: Echelle) => expressionCouleur(echelle, ["get", "note"]);
 
 /**
  * Signe d'un statut de suivi, dessiné au canevas (aucune police ni image distante : le style n'a pas de « glyphs »).
@@ -102,12 +107,7 @@ function style(origine: string): StyleSpecification {
         source: "parcelles",
         "source-layer": "parcelles",
         paint: {
-          "fill-color": [
-            "case",
-            ["boolean", ["feature-state", "r"], false],
-            expressionCouleur(["to-number", ["feature-state", "note"], 0]),
-            "rgba(0,0,0,0)",
-          ] as never,
+          "fill-color": couleurTuiles(ECHELLE_ABSOLUE) as never,
           "fill-opacity": 0.8,
         },
       },
@@ -137,7 +137,7 @@ function style(origine: string): StyleSpecification {
         source: "resultats",
         maxzoom: ZOOM_TUILES,
         paint: {
-          "circle-color": expressionCouleur(["get", "note"]) as never,
+          "circle-color": couleurPoints(ECHELLE_ABSOLUE) as never,
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2.5, 12, 4, 14, 6],
           "circle-stroke-color": "rgba(20,20,20,0.75)",
           "circle-stroke-width": 0.7,
@@ -182,6 +182,8 @@ export interface Centrage {
 
 export default function Carte({
   points,
+  echelle,
+  choisirEchelle,
   selection,
   emprise,
   centrage,
@@ -192,6 +194,10 @@ export default function Carte({
   compacte = false,
 }: {
   points: Point[] | null;
+  /** Échelle de couleur du résultat (useEchelleDuResultat) : tuiles, points et légende la suivent. */
+  echelle: Echelle;
+  /** Bascule de la légende entre l'échelle relative au résultat et l'échelle absolue 0-100. */
+  choisirEchelle: (mode: ModeEchelle) => void;
   selection: string | null;
   emprise: [number, number, number, number] | null;
   centrage: Centrage | null;
@@ -287,6 +293,14 @@ export default function Carte({
     });
   }, [points, prete]);
 
+  // Même échelle pour les contours colorés (tuiles) et les points du résultat.
+  useEffect(() => {
+    const m = carte.current;
+    if (!m || !prete) return;
+    m.setPaintProperty("parcelles-note", "fill-color", couleurTuiles(echelle));
+    m.setPaintProperty("resultats-points", "circle-color", couleurPoints(echelle));
+  }, [echelle, prete]);
+
   useEffect(() => {
     const m = carte.current;
     if (!m || !prete) return;
@@ -344,6 +358,8 @@ export default function Carte({
   }, [fond, prete]);
 
   const sousTuiles = zoom < ZOOM_TUILES;
+  const nbNotes = points?.length ?? 0;
+  const relativeImpossible = echelle.mode === "absolue" && new Set(points?.map((p) => p[1])).size < 2;
   const statutsVus = STATUTS.filter((st) => suivis.some((x) => x.statut === st.code));
   return (
     <div className="carte-cadre" data-compacte={compacte ? "oui" : "non"}>
@@ -373,13 +389,22 @@ export default function Carte({
           </button>
         </div>
       </div>
-      <details className="legende" aria-label="Légende" open={!compacte && !petitEcran}>
+      <details className="legende" aria-label="Légende" open={!compacte && !petitEcran} data-echelle={echelle.mode}>
         <summary>Note de la parcelle (poids actifs)</summary>
-        <ul>
-          {[...CLASSES_NOTE].reverse().map((c) => (
-            <li key={c.min}>
+        <div className="segment segment-echelle" role="group" aria-label="Échelle de couleur">
+          <button type="button" aria-pressed={echelle.mode === "relative"} onClick={() => choisirEchelle("relative")} disabled={relativeImpossible}>
+            relative au résultat
+          </button>
+          <button type="button" aria-pressed={echelle.mode === "absolue"} onClick={() => choisirEchelle("absolue")}>
+            absolue (0-100)
+          </button>
+        </div>
+        <ul aria-label="Classes de note">
+          {[...echelle.classes].reverse().map((c) => (
+            <li key={c.min} className="classe-note">
               <span className="carre" style={{ background: c.couleur }} />
-              {c.min} – {c.max === 100 ? "100" : `${c.max}`}
+              <span className="bornes">{bornes(c)}</span>
+              {c.effectif != null && <span className="effectif">{nombre(c.effectif)}</span>}
             </li>
           ))}
           <li>
@@ -408,6 +433,11 @@ export default function Carte({
           </ul>
         )}
         <p>
+          {echelle.mode === "relative"
+            ? `Classes par quantiles des ${nombre(nbNotes)} notes du résultat, bornes réelles. `
+            : nbNotes > 0
+              ? "Classes fixes de 20 points. "
+              : ""}
           {sousTuiles
             ? `Zoom ${Math.floor(zoom)} : un point par parcelle retenue. Contours visibles à partir du zoom ${ZOOM_TUILES}.`
             : "Contours du cadastre, couleur seulement pour les parcelles retenues."}
