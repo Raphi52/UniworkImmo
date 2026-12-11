@@ -187,12 +187,33 @@ def _zones_acceptees(z, params: dict[str, Any]) -> tuple[str, str]:
     return "parcelle_zone pz", "pz.famille = ANY(:z_familles)"
 
 
-def construire(f: Filtres, ctx: Contexte, poids: JeuDePoids, selection: list[str] | None = None) -> Requete:
+POINT_ORIGINE = "ST_Transform(ST_SetSRID(ST_MakePoint(:o_lon, :o_lat), 4326), 2154)"
+
+
+def construire(f: Filtres, ctx: Contexte, poids: JeuDePoids, selection: list[str] | None = None,
+               compte_id: int | None = None, autour: tuple[float, float, float] | None = None) -> Requete:
+    """``compte_id`` : utilisateur connecté (filtre de suivi) ; ``autour`` : (lon, lat, rayon en m)."""
     params: dict[str, Any] = {"pv": POIDS_DEFAUT.version}
     conds: list[str] = ["p.code_insee = ANY(:communes)"]
     params["communes"] = ctx.communes
     criteres: list[tuple[str, str | None, str]] = []  # (condition, inconnu, libellé)
 
+    if autour is not None:
+        params.update(o_lon=autour[0], o_lat=autour[1], o_rayon=autour[2])
+        conds.append(f"ST_DWithin(p.geom, {POINT_ORIGINE}, :o_rayon)")
+    if f.suivi:
+        if compte_id is None:
+            raise ValueError("le filtre de suivi exige un utilisateur connecté")
+        params["suivi_compte"] = compte_id
+        suivi = "SELECT 1 FROM app.suivi s WHERE s.compte_id = :suivi_compte AND s.parcelle_id = p.id"
+        branches = []
+        statuts = [s for s in f.suivi if s != "aucun"]
+        if statuts:
+            params["suivi_statuts"] = statuts
+            branches.append(f"EXISTS ({suivi} AND s.statut = ANY(:suivi_statuts))")
+        if "aucun" in f.suivi:
+            branches.append(f"NOT EXISTS ({suivi})")
+        conds.append("(" + " OR ".join(branches) + ")")  # donnée de l'utilisateur : jamais INCONNUE
     if f.references:
         conds.append("p.id = ANY(:refs)")
         params["refs"] = list(f.references)
@@ -275,16 +296,22 @@ def construire(f: Filtres, ctx: Contexte, poids: JeuDePoids, selection: list[str
 
 # --- exécution -----------------------------------------------------------------------------------
 
-def _sql(r: Requete) -> str:
+TRI_DISTANCE = "distance au bord de la parcelle (au mètre) croissante, puis " + TRI
+
+
+def _sql(r: Requete, distance: bool = False) -> str:
+    """``distance`` : tri par distance au point d'origine (``autour``), puis l'ordre habituel."""
+    dist = (f"round(ST_Distance(p.geom, {POINT_ORIGINE})::numeric)::float8" if distance else "0::float8")
+    ordre = "dist ASC, note DESC, su DESC, id ASC" if distance else "note DESC, su DESC, id ASC"
     return f"""
 WITH f AS MATERIALIZED (
-  SELECT p.id, {r.note} AS note, {SU} AS su
+  SELECT p.id, {r.note} AS note, {SU} AS su, {dist} AS dist
   FROM parcelle p
   LEFT JOIN parcelle_note pn ON pn.parcelle_id = p.id AND pn.poids_version = :pv
   WHERE {r.where}
 ), t AS (SELECT count(*) AS total FROM f),
-pg AS (SELECT id, note, su FROM f ORDER BY note DESC, su DESC, id ASC LIMIT :limite OFFSET :decalage)
-SELECT t.total, pg.id, pg.note, pg.su, d.*
+pg AS (SELECT id, note, su, dist FROM f ORDER BY {ordre} LIMIT :limite OFFSET :decalage)
+SELECT t.total, pg.id, pg.note, pg.su, pg.dist, d.*
 FROM t
 LEFT JOIN pg ON true
 LEFT JOIN LATERAL (
@@ -309,7 +336,7 @@ LEFT JOIN LATERAL (
     WHERE pz.parcelle_id = p.id AND pz.etat = 'recouvrement') z
   WHERE p.id = pg.id
 ) d ON pg.id IS NOT NULL
-ORDER BY pg.note DESC, pg.su DESC, pg.id ASC
+ORDER BY {", ".join("pg." + c for c in ordre.split(", "))}
 """
 
 
@@ -347,10 +374,20 @@ def mettre_en_forme(l: Any) -> dict[str, Any]:
     }
 
 
-def executer(conn: Connection, r: Requete, limite: int | None, decalage: int = 0) -> tuple[int, list[dict]]:
-    lignes = conn.execute(text(_sql(r)), {**r.params, "limite": limite, "decalage": decalage}).all()
+def executer(conn: Connection, r: Requete, limite: int | None, decalage: int = 0,
+             distance: bool = False) -> tuple[int, list[dict]]:
+    """``distance`` : tri par distance à l'origine de ``autour`` ; chaque ligne porte alors ``distance_m``."""
+    lignes = conn.execute(text(_sql(r, distance)), {**r.params, "limite": limite, "decalage": decalage}).all()
     total = lignes[0].total if lignes else 0
-    return total, [mettre_en_forme(l) for l in lignes if l.id is not None]
+    sortie = []
+    for l in lignes:
+        if l.id is None:
+            continue
+        ligne = mettre_en_forme(l)
+        if distance:
+            ligne["distance_m"] = float(l.dist)
+        sortie.append(ligne)
+    return total, sortie
 
 
 def pages(total: int, taille: int) -> int:

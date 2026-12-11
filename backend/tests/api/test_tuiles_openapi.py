@@ -14,6 +14,11 @@ ROUTES = {
     "/parcelles/search": {"post"}, "/parcelles/points": {"post"}, "/parcelles/{parcelle_id}": {"get"},
     "/exports": {"post"},
     "/map/tiles/{z}/{x}/{y}": {"get"}, "/health": {"get"}, "/admin/imports": {"get"},
+    # lot 5 : suivi, recherches enregistrées, autour de moi, fiche PDF
+    "/parcelles/proches": {"post"}, "/parcelles/{parcelle_id}/pdf": {"get"},
+    "/suivi": {"get"}, "/suivi/{parcelle_id}": {"put", "delete"},
+    "/recherches": {"get", "post"}, "/recherches/{recherche_id}": {"put", "delete"},
+    "/recherches/{recherche_id}/visite": {"post"},
 }
 PUBLIQUES = {"/health", "/auth/connexion", "/auth/deconnexion"}
 
@@ -56,6 +61,8 @@ def test_openapi_liste_toutes_les_routes_et_leur_securite(client):
     assert corps == {"$ref": "#/components/schemas/Recherche"}
     tuile = schema["paths"]["/map/tiles/{z}/{x}/{y}"]["get"]["responses"]["200"]["content"]
     assert "application/vnd.mapbox-vector-tile" in tuile
+    pdf = schema["paths"]["/parcelles/{parcelle_id}/pdf"]["get"]["responses"]["200"]["content"]
+    assert set(pdf) == {"application/pdf"}
     export = schema["paths"]["/exports"]["post"]["responses"]["200"]["content"]
     assert set(export) == {"text/csv; charset=utf-8",
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}

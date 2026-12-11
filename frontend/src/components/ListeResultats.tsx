@@ -3,9 +3,10 @@
 import { useEffect, useRef } from "react";
 import { libelleNiveau } from "@/lib/filtres";
 import { date, m2, nombre, pct, reference } from "@/lib/format";
-import type { Ligne, ReponseRecherche } from "@/lib/types";
+import type { Ligne, ReponseRecherche, Suivi } from "@/lib/types";
 import BadgeNote from "./BadgeNote";
 import { Inconnu } from "./Etats";
+import { PuceSuivi } from "./SuiviParcelle";
 
 function zonesCourtes(l: Ligne): string {
   if (l.zonage === "inconnu") return "";
@@ -23,6 +24,8 @@ function LigneResultat({
   cochee,
   choisir,
   cocher,
+  suivi,
+  nouvelle,
 }: {
   l: Ligne;
   rang: number;
@@ -30,6 +33,8 @@ function LigneResultat({
   cochee: boolean;
   choisir: () => void;
   cocher: () => void;
+  suivi?: Suivi;
+  nouvelle: boolean;
 }) {
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -68,6 +73,7 @@ function LigneResultat({
           <span>
             {l.commune} · {reference(l.section, l.numero, l.id)}
           </span>
+          {nouvelle && <span className="puce-nouveau">nouveau</span>}
           <span className="rang">n° {rang}</span>
         </div>
         <div className="ligne-faits">
@@ -91,6 +97,7 @@ function LigneResultat({
             ))}
           </div>
         )}
+        {suivi && <PuceSuivi suivi={suivi} />}
       </div>
     </li>
   );
@@ -104,7 +111,9 @@ export default function ListeResultats({
   cocher,
   page,
   allerPage,
+  nouveaux,
 }: {
+  nouveaux?: Set<string>;
   reponse: ReponseRecherche;
   activeId: string | null;
   cochees: Set<string>;
@@ -126,6 +135,8 @@ export default function ListeResultats({
             cochee={cochees.has(l.id)}
             choisir={() => choisir(l)}
             cocher={() => cocher(l.id)}
+            suivi={reponse.suivis?.[l.id]}
+            nouvelle={nouveaux?.has(l.id) ?? false}
           />
         ))}
       </ul>

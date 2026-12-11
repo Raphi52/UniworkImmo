@@ -21,10 +21,11 @@ dependencies = [
   "uvicorn>=0.29",
   "httpx>=0.27",
   "argon2-cffi>=23.1",  # API : hachage des mots de passe (argon2id)
+  "fpdf2>=2.8",  # API : fiche parcelle en PDF (Python pur, sans binaire système)
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8", "openpyxl>=3.1"]  # openpyxl : relecture des exports XLSX dans les tests
+test = ["pytest>=8", "openpyxl>=3.1", "pypdf>=5"]  # relecture des exports XLSX et des fiches PDF dans les tests
 
 [tool.setuptools.packages.find]
 include = ["db*", "ingestion*", "scoring*", "app*"]

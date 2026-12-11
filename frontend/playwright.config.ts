@@ -24,6 +24,13 @@ export default defineConfig({
   projects: [
     { name: "parcours", testMatch: /parcours\.spec\.ts/ },
     { name: "captures", testMatch: /captures\.spec\.ts/ },
+    // Lot 5 : suivi, recherches enregistrées, PDF (ordinateur) ; téléphone 390 × 844 et « autour de moi ».
+    { name: "quotidien", testMatch: /quotidien\.spec\.ts/ },
+    {
+      name: "mobile",
+      testMatch: /mobile\.spec\.ts/,
+      use: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+    },
   ],
   webServer: [
     {

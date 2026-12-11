@@ -1,9 +1,12 @@
 "use client";
 
 import maplibregl, { type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CLASSES_NOTE, expressionCouleur } from "@/lib/notes";
-import type { Point } from "@/lib/types";
+import { STATUTS } from "@/lib/suivi";
+import type { Point, StatutSuivi, SuiviCarte } from "@/lib/types";
+import { IconeSuivi } from "./SuiviParcelle";
 
 // Fonds de la Géoplateforme IGN : WMTS public, sans clé, données IGN sous Licence Ouverte Etalab 2.0
 // (vérifié le 11/12/2026 : GetTile 200 sans clé, GetCapabilities « Fees: none », CGU https://cartes.gouv.fr/cgu).
@@ -15,6 +18,49 @@ const ATTRIBUTION_DONNEES = "Cadastre DGFiP · Géoportail de l’urbanisme · G
 export const ZOOM_TUILES = 14; // l'API ne sert pas de tuile de parcelles en dessous (204)
 
 const COUCHE = { source: "parcelles", sourceLayer: "parcelles" } as const;
+const VIDE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+/**
+ * Signe d'un statut de suivi, dessiné au canevas (aucune police ni image distante : le style n'a pas de « glyphs »).
+ * Mêmes formes que IconeSuivi (SuiviParcelle.tsx) : cible = à voir, coche = visitée, croix grise = écartée.
+ */
+function iconeSuivi(statut: StatutSuivi): ImageData {
+  const t = 40;
+  const c = document.createElement("canvas");
+  c.width = c.height = t;
+  const g = c.getContext("2d")!;
+  const k = t / 16;
+  g.scale(k, k);
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.beginPath();
+  g.arc(8, 8, 7.2, 0, Math.PI * 2);
+  g.fillStyle = statut === "a_voir" ? "#fff" : statut === "visitee" ? "#000" : "#76766f";
+  g.fill();
+  g.lineWidth = statut === "a_voir" ? 2.2 : 1;
+  g.strokeStyle = statut === "a_voir" ? "#000" : "#fff";
+  g.stroke();
+  g.lineWidth = 2;
+  g.strokeStyle = "#fff";
+  g.fillStyle = "#000";
+  g.beginPath();
+  if (statut === "a_voir") {
+    g.arc(8, 8, 2.2, 0, Math.PI * 2);
+    g.fill();
+  } else if (statut === "visitee") {
+    g.moveTo(4.6, 8.2);
+    g.lineTo(7, 10.6);
+    g.lineTo(11.4, 5.6);
+    g.stroke();
+  } else {
+    g.moveTo(5.3, 5.3);
+    g.lineTo(10.7, 10.7);
+    g.moveTo(10.7, 5.3);
+    g.lineTo(5.3, 10.7);
+    g.stroke();
+  }
+  return g.getImageData(0, 0, t, t);
+}
 
 function style(origine: string): StyleSpecification {
   return {
@@ -43,6 +89,8 @@ function style(origine: string): StyleSpecification {
         attribution: ATTRIBUTION_DONNEES,
       },
       resultats: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      suivis: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      position: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
     layers: [
       // Plan IGN en niveaux de gris : la seule couleur de la carte est celle de la note.
@@ -103,6 +151,25 @@ function style(origine: string): StyleSpecification {
         filter: ["==", ["get", "id"], ""],
         paint: { "circle-radius": 10, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#000", "circle-stroke-width": 3 },
       },
+      {
+        // Position de l'utilisateur (« autour de moi ») : point noir cerclé de blanc.
+        id: "position",
+        type: "circle",
+        source: "position",
+        paint: { "circle-radius": 7, "circle-color": "#000", "circle-stroke-color": "#fff", "circle-stroke-width": 3 },
+      },
+      {
+        // Suivi de l'utilisateur : un signe par parcelle suivie, à tous les zooms, au-dessus de la couleur de la note.
+        id: "suivis",
+        type: "symbol",
+        source: "suivis",
+        layout: {
+          "icon-image": ["concat", "suivi-", ["get", "statut"]],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.55, 15, 0.8, 18, 0.95],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+        },
+      },
     ],
   };
 }
@@ -120,6 +187,9 @@ export default function Carte({
   centrage,
   chargement,
   surClic,
+  suivis = [],
+  position = null,
+  compacte = false,
 }: {
   points: Point[] | null;
   selection: string | null;
@@ -127,12 +197,20 @@ export default function Carte({
   centrage: Centrage | null;
   chargement: boolean;
   surClic: (id: string) => void;
+  /** Parcelles suivies par l'utilisateur (signe par statut). */
+  suivis?: SuiviCarte[];
+  /** Position de l'utilisateur [lon, lat] (vue « autour de moi »). */
+  position?: [number, number] | null;
+  /** Carte réduite (téléphone) : légende repliée, pas de choix du fond. */
+  compacte?: boolean;
 }) {
   const conteneur = useRef<HTMLDivElement>(null);
   const carte = useRef<maplibregl.Map | null>(null);
   const [prete, setPrete] = useState(false);
   const [fond, setFond] = useState<"plan" | "ortho">("plan");
   const [zoom, setZoom] = useState(12);
+  // Téléphone : la légende part repliée (elle couvrirait le tiers de la carte) ; un toucher la déplie.
+  const [petitEcran] = useState(() => window.matchMedia("(max-width: 760px)").matches);
   const surClicRef = useRef(surClic);
   const selectionPrecedente = useRef<string | null>(null);
 
@@ -163,6 +241,7 @@ export default function Carte({
       setZoom(m.getZoom());
     };
     m.on("load", () => {
+      for (const st of STATUTS) m.addImage(`suivi-${st.code}`, iconeSuivi(st.code), { pixelRatio: 2 });
       noter();
       setPrete(true);
     });
@@ -171,7 +250,7 @@ export default function Carte({
     m.on("idle", () => conteneur.current?.setAttribute("data-repos", "oui"));
     m.on("dataloading", () => conteneur.current?.setAttribute("data-repos", "non"));
     m.on("movestart", () => conteneur.current?.setAttribute("data-repos", "non"));
-    const couches = ["parcelles-note", "resultats-points"];
+    const couches = ["suivis", "parcelles-note", "resultats-points"];
     m.on("click", (e) => {
       const f = m.queryRenderedFeatures(e.point, { layers: couches.filter((c) => m.getLayer(c)) })[0];
       const id = f?.properties?.id;
@@ -211,6 +290,25 @@ export default function Carte({
   useEffect(() => {
     const m = carte.current;
     if (!m || !prete) return;
+    (m.getSource("suivis") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: suivis
+        .filter((x) => x.lon != null && x.lat != null)
+        .map((x) => ({ type: "Feature", geometry: { type: "Point", coordinates: [x.lon!, x.lat!] }, properties: { id: x.parcelle_id, statut: x.statut } })),
+    });
+  }, [suivis, prete]);
+
+  useEffect(() => {
+    const m = carte.current;
+    if (!m || !prete) return;
+    (m.getSource("position") as GeoJSONSource).setData(
+      position ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: position }, properties: {} }] } : VIDE,
+    );
+  }, [position, prete]);
+
+  useEffect(() => {
+    const m = carte.current;
+    if (!m || !prete) return;
     if (selectionPrecedente.current) m.setFeatureState({ ...COUCHE, id: selectionPrecedente.current }, { sel: false });
     if (selection) m.setFeatureState({ ...COUCHE, id: selection }, { sel: true });
     m.setFilter("resultats-selection", ["==", ["get", "id"], selection ?? ""]);
@@ -246,15 +344,26 @@ export default function Carte({
   }, [fond, prete]);
 
   const sousTuiles = zoom < ZOOM_TUILES;
+  const statutsVus = STATUTS.filter((st) => suivis.some((x) => x.statut === st.code));
   return (
-    <div className="carte-cadre">
+    <div className="carte-cadre" data-compacte={compacte ? "oui" : "non"}>
       <div ref={conteneur} className="carte" data-testid="carte" aria-label="Carte des parcelles" role="region" />
       {chargement && (
         <div className="chargement-carte" role="status">
           Chargement des parcelles…
         </div>
       )}
-      <div className="fonds">
+      {!compacte && (
+        <Link href="/autour" className="lien-autour">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+            <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <circle cx="8" cy="8" r="1.8" fill="currentColor" />
+            <path d="M8 0.8v2.6M8 12.6v2.6M0.8 8h2.6M12.6 8h2.6" stroke="currentColor" strokeWidth="1.6" />
+          </svg>
+          Autour de moi
+        </Link>
+      )}
+      <div className="fonds" hidden={compacte}>
         <div className="segment" role="group" aria-label="Fond de carte">
           <button type="button" aria-pressed={fond === "plan"} onClick={() => setFond("plan")}>
             Plan IGN
@@ -264,8 +373,8 @@ export default function Carte({
           </button>
         </div>
       </div>
-      <aside className="legende" aria-label="Légende">
-        <h4>Note de la parcelle (poids actifs)</h4>
+      <details className="legende" aria-label="Légende" open={!compacte && !petitEcran}>
+        <summary>Note de la parcelle (poids actifs)</summary>
         <ul>
           {[...CLASSES_NOTE].reverse().map((c) => (
             <li key={c.min}>
@@ -281,13 +390,29 @@ export default function Carte({
             <span className="carre selection" />
             Parcelle sélectionnée
           </li>
+          {position && (
+            <li>
+              <span className="rond-position" />
+              Votre position
+            </li>
+          )}
         </ul>
+        {statutsVus.length > 0 && (
+          <ul className="legende-suivi" aria-label="Mon suivi">
+            {statutsVus.map((st) => (
+              <li key={st.code}>
+                <IconeSuivi statut={st.code} taille={14} />
+                {st.libelle}
+              </li>
+            ))}
+          </ul>
+        )}
         <p>
           {sousTuiles
             ? `Zoom ${Math.floor(zoom)} : un point par parcelle retenue. Contours visibles à partir du zoom ${ZOOM_TUILES}.`
             : "Contours du cadastre, couleur seulement pour les parcelles retenues."}
         </p>
-      </aside>
+      </details>
     </div>
   );
 }

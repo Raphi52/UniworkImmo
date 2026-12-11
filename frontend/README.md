@@ -43,7 +43,24 @@ npm run typecheck
 npm run lint
 npx playwright test --project=parcours      # parcours métier sur la base locale
 npx playwright test --project=captures      # captures d'écran dans docs\captures\
+npx playwright test --project=quotidien     # suivi, recherches enregistrées, fiche PDF (captures 17 à 22)
+npx playwright test --project=mobile        # téléphone 390 × 844, « autour de moi » (captures 23 à 29)
 ```
 
 Playwright lance l'API et l'interface compilée s'ils ne tournent pas déjà, et crée une fois le compte
 `recette-e2e` (mot de passe aléatoire dans `.local\e2e-compte.json`, ignoré par git).
+
+## Travail au quotidien (lot 5)
+
+- **Suivi** : dans la fiche, statut À voir / Visitée / Écartée (enregistré d'un clic) et note libre, propres à
+  chaque compte ; repris dans la liste, signé sur la carte (cible, coche, croix grise) et filtrable par la
+  pastille « Suivi » (dont « Non suivie »).
+- **Recherches enregistrées** : bouton « Recherches » de la liste — nom, filtres et poids. Le badge compte les
+  parcelles apparues depuis la dernière visite (nouvel import, changement de zonage, nouvelle vente, suivi
+  changé) ; ouvrir la recherche les marque « nouveau » et remet le compteur à zéro. Rien n'est envoyé ailleurs.
+- **Autour de moi** (`/autour`, bouton sur la carte en ordinateur, lien de l'en-tête sur téléphone) : position
+  du navigateur, sinon une adresse (API Adresse de la Géoplateforme IGN, sans clé, appelée par le navigateur) ;
+  parcelles triées par distance au bord puis note ; la géolocalisation exige une page sécurisée (`https` ou
+  `127.0.0.1`), sinon le navigateur la refuse et l'adresse prend le relais.
+- **Fiche PDF** : bouton « PDF » de la fiche (`GET /parcelles/{id}/pdf`, poids actifs compris).
+- **Téléphone** : sous 760 px, un panneau à la fois (bascule Liste / Carte), fiche plein écran, légende repliée.

@@ -3,10 +3,10 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { lireJson } from "@/lib/api";
-import { filtresVides, nbFiltresActifs, versApi, type EtatFiltres } from "@/lib/filtres";
-import { nombre } from "@/lib/format";
+import { depuisApi, filtresVides, nbFiltresActifs, versApi, type EtatFiltres } from "@/lib/filtres";
+import { date, nombre } from "@/lib/format";
 import { POIDS_DEFAUT, memesPoids } from "@/lib/poids";
-import type { Commune, Ligne, Poids, Point, ReponsePoints, ReponseRecherche } from "@/lib/types";
+import type { Commune, Ligne, Poids, Point, ReponsePoints, ReponseRecherche, Suivi, SuiviCarte, Visite } from "@/lib/types";
 import BarreFiltres from "./BarreFiltres";
 import type { Centrage } from "./Carte";
 import EnTete, { useSession } from "./EnTete";
@@ -14,6 +14,7 @@ import { Erreur, SqueletteListe, Vide } from "./Etats";
 import Fiche from "./Fiche";
 import ListeResultats from "./ListeResultats";
 import MenuExport from "./MenuExport";
+import MenuRecherches, { causes, libelleNouveaux } from "./MenuRecherches";
 
 // MapLibre a besoin du navigateur (WebGL) : chargé côté client seulement.
 const Carte = dynamic(() => import("./Carte"), { ssr: false });
@@ -45,6 +46,21 @@ function poidsDeLaReponse(r: ReponseRecherche): Poids {
   return { surface_utile: p.surface_utile, absence_bati: p.absence_bati, risques: p.risques, forme: p.forme, marche: p.marche, penalite_inconnu: r.poids.penalite_inconnu };
 }
 
+/** Recherche enregistrée ouverte : ses parcelles nouvelles depuis la visite précédente restent signalées. */
+interface RechercheOuverte {
+  nom: string;
+  nouveaux: Set<string>;
+  precedente: string;
+  causes: string | null;
+}
+
+function avecSuivi(r: ReponseRecherche, id: string, s: Suivi | null): ReponseRecherche {
+  const suivis = { ...r.suivis };
+  if (s) suivis[id] = s;
+  else delete suivis[id];
+  return { ...r, suivis };
+}
+
 /** Une réponse porte la clé de la requête qui l'a produite : « en cours » = la clé courante n'a pas encore de réponse. */
 interface Issue<T> {
   cle: string;
@@ -68,6 +84,17 @@ export default function Explorateur() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [ficheId, setFicheId] = useState<string | null>(null);
   const [centrage, setCentrage] = useState<Centrage | null>(null);
+  const [suivis, setSuivis] = useState<SuiviCarte[]>([]);
+  const [versionSuivi, setVersionSuivi] = useState(0);
+  const [ouverte, setOuverte] = useState<RechercheOuverte | null>(null);
+  const [vue, setVue] = useState<"liste" | "carte">("liste"); // téléphone : un seul panneau à la fois
+
+  // Parcelles suivies (signes sur la carte) ; relues à chaque changement de suivi.
+  useEffect(() => {
+    const ctrl = new AbortController();
+    lireJson<SuiviCarte[]>("/suivi", { signal: ctrl.signal }).then(setSuivis, () => undefined);
+    return () => ctrl.abort();
+  }, [versionSuivi]);
 
   // Communes autorisées, puis filtres de départ : Tours si elle est importée, sinon la première importée.
   useEffect(() => {
@@ -165,6 +192,44 @@ export default function Explorateur() {
   );
 
   const fermerFiche = useCallback(() => setFicheId(null), []);
+
+  // Filtres changés à la main : la recherche enregistrée ouverte ne décrit plus l'écran.
+  const appliquerFiltres = useCallback((e: EtatFiltres) => {
+    setEtat(e);
+    setOuverte(null);
+  }, []);
+  const changerPoids = useCallback((p: Poids) => {
+    setPoids(p);
+    setOuverte(null);
+  }, []);
+
+  const ouvrirRecherche = useCallback(
+    (v: Visite) => {
+      const { etat: e, poids: p } = depuisApi(v.recherche.filtres);
+      setEtat(e);
+      setPoids(p ?? poidsDefaut);
+      setFicheId(null);
+      setVue("liste");
+      setOuverte({ nom: v.recherche.nom, nouveaux: new Set(v.nouveaux_ids), precedente: v.recherche.derniere_visite, causes: causes(v.recherche) });
+    },
+    [poidsDefaut],
+  );
+
+  const suiviChange = useCallback(
+    (id: string, s: Suivi | null) => {
+      setRecherche((r) => (r?.valeur ? { ...r, valeur: avecSuivi(r.valeur, id, s) } : r));
+      setDerniere((r) => (r ? avecSuivi(r, id, s) : r));
+      if (etat?.suivi.length) setEssai((x) => x + 1); // filtre de suivi actif : la parcelle peut entrer ou sortir
+      setVersionSuivi((x) => x + 1);
+    },
+    [etat],
+  );
+  // Filtre de suivi actif : la carte ne montre que les signes des statuts retenus.
+  const suivisCarte = useMemo(() => {
+    const statuts = (etat?.suivi ?? []).filter((x) => x !== "aucun");
+    if (!etat?.suivi.length) return suivis;
+    return suivis.filter((x) => (statuts as string[]).includes(x.statut));
+  }, [suivis, etat]);
   const cleCommunes = etat?.communes.join(",") ?? "";
   const empriseCarte = useMemo(() => (communes ? emprise(communes, cleCommunes ? cleCommunes.split(",") : []) : null), [communes, cleCommunes]);
   const horsResultat = activeId != null && points != null && !chargementPoints && !rangs.has(activeId);
@@ -186,11 +251,11 @@ export default function Explorateur() {
           etat && (
             <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
               {etat.mode === "strict" && inconnusSurCommunes && (
-                <button type="button" className="bouton" onClick={() => setEtat({ ...etat, mode: "exploration" })}>
+                <button type="button" className="bouton" onClick={() => appliquerFiltres({ ...etat, mode: "exploration" })}>
                   Passer en exploration
                 </button>
               )}
-              <button type="button" className="bouton" onClick={() => setEtat(filtresVides(etat.communes))}>
+              <button type="button" className="bouton" onClick={() => appliquerFiltres(filtresVides(etat.communes))}>
                 Effacer les filtres
               </button>
             </div>
@@ -201,7 +266,16 @@ export default function Explorateur() {
   else
     contenuListe = (
       <div style={{ display: "contents", opacity: chargement ? 0.5 : 1 }} aria-busy={chargement}>
-        <ListeResultats reponse={reponse} activeId={activeId} cochees={cochees} choisir={choisirLigne} cocher={cocher} page={reponse.page} allerPage={allerPage} />
+        <ListeResultats
+          reponse={reponse}
+          activeId={activeId}
+          cochees={cochees}
+          choisir={choisirLigne}
+          cocher={cocher}
+          page={reponse.page}
+          allerPage={allerPage}
+          nouveaux={ouverte?.nouveaux}
+        />
       </div>
     );
 
@@ -209,12 +283,20 @@ export default function Explorateur() {
     <div className="ecran">
       <EnTete moi={moi}>
         {etat && communes ? (
-          <BarreFiltres etat={etat} appliquer={setEtat} communes={communes} poids={poids} poidsDefaut={poidsDefaut} changerPoids={setPoids} />
+          <BarreFiltres etat={etat} appliquer={appliquerFiltres} communes={communes} poids={poids} poidsDefaut={poidsDefaut} changerPoids={changerPoids} />
         ) : (
           <div style={{ flex: 1 }} />
         )}
       </EnTete>
-      <div className="corps">
+      <div className="bascule-vue segment" role="group" aria-label="Affichage">
+        <button type="button" aria-pressed={vue === "liste"} onClick={() => setVue("liste")}>
+          Liste{reponse && !chargement ? ` · ${nombre(reponse.total)}` : ""}
+        </button>
+        <button type="button" aria-pressed={vue === "carte"} onClick={() => setVue("carte")}>
+          Carte
+        </button>
+      </div>
+      <div className="corps" data-vue={vue}>
         <section className="panneau-liste" aria-label="Résultat" data-chargement={chargement ? "oui" : "non"}>
           {erreurCommunes ? (
             <Erreur titre="Communes indisponibles" message={erreurCommunes} reessayer={() => setEssai((x) => x + 1)} />
@@ -238,6 +320,7 @@ export default function Explorateur() {
                   </span>
                 </div>
                 <div className="actions-liste">
+                  <MenuRecherches filtres={corps} ouvrir={ouvrirRecherche} actualiser={versionSuivi} />
                   {corps && reponse && !chargement && !erreur && <MenuExport filtres={corps} total={reponse.total} selection={[...cochees]} />}
                   {cochees.size > 0 && (
                     <button type="button" className="bouton bouton-discret" onClick={() => setCocheesDemandees({ cle: cleCorps, ids: AUCUNE })}>
@@ -250,6 +333,14 @@ export default function Explorateur() {
                     {a}
                   </p>
                 ))}
+                {ouverte && (
+                  <p className="avertissement bandeau-recherche" data-testid="recherche-ouverte">
+                    <b>« {ouverte.nom} »</b> :{" "}
+                    {ouverte.nouveaux.size > 0
+                      ? `${libelleNouveaux(ouverte.nouveaux.size)} parcelle${ouverte.nouveaux.size > 1 ? "s" : ""} depuis votre visite du ${date(ouverte.precedente, true)}, signalée${ouverte.nouveaux.size > 1 ? "s" : ""} « nouveau »${ouverte.causes ? ` (${ouverte.causes})` : ""}.`
+                      : `rien de nouveau depuis votre visite du ${date(ouverte.precedente, true)}.`}
+                  </p>
+                )}
                 {horsResultat && <p className="avertissement">La parcelle ouverte depuis la carte est hors du résultat filtré.</p>}
                 {lesPoints?.erreur && !chargementPoints && <p className="avertissement">Carte du résultat indisponible : {lesPoints.erreur}</p>}
               </div>
@@ -265,8 +356,9 @@ export default function Explorateur() {
             centrage={centrage}
             chargement={chargementPoints && cleCorps !== ""}
             surClic={cliquerCarte}
+            suivis={suivisCarte}
           />
-          {ficheId && <Fiche id={ficheId} poids={poidsActifs} fermer={fermerFiche} />}
+          {ficheId && <Fiche id={ficheId} poids={poidsActifs} fermer={fermerFiche} suiviChange={suiviChange} />}
         </div>
       </div>
     </div>

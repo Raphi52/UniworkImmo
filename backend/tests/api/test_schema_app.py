@@ -1,4 +1,4 @@
-"""La migration 0002 produit exactement les tables applicatives de ``app/tables.py`` (schéma app)."""
+"""Les migrations 0002 (comptes) et 0003 (suivi, recherches) produisent exactement les tables de ``app/tables.py``."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from app.tables import SCHEMA, meta
 pytestmark = pytest.mark.db
 
 
-def test_migration_0002_conforme_aux_tables_app(moteur):
+def test_migrations_conformes_aux_tables_app(moteur):
     with moteur.connect() as conn:
         ctx = MigrationContext.configure(conn, opts={
             "include_schemas": True,

@@ -9,6 +9,7 @@ import {
   resumeBati,
   resumeCommunes,
   resumeRisques,
+  resumeSuivi,
   resumeSurface,
   resumeVentes,
   resumeZonage,
@@ -17,7 +18,8 @@ import {
   type Famille,
 } from "@/lib/filtres";
 import { CRITERES, LIBELLES_CRITERES, memesPoids, reglerPoids } from "@/lib/poids";
-import type { Commune, Poids } from "@/lib/types";
+import { FILTRES_SUIVI } from "@/lib/suivi";
+import type { Commune, FiltreSuivi, Poids } from "@/lib/types";
 import { Pastille } from "./Fenetre";
 
 type Appliquer = (e: EtatFiltres) => void;
@@ -265,6 +267,31 @@ function ContenuRisques({ etat, appliquer, fermer }: { etat: EtatFiltres; appliq
   );
 }
 
+function ContenuSuivi({ etat, appliquer, fermer }: { etat: EtatFiltres; appliquer: Appliquer; fermer: () => void }) {
+  const [choix, setChoix] = useState<FiltreSuivi[]>(etat.suivi);
+  return (
+    <form
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        appliquer({ ...etat, suivi: FILTRES_SUIVI.map((f) => f.code).filter((c) => choix.includes(c)) });
+        fermer();
+      }}
+    >
+      <h3>Mon suivi</h3>
+      {FILTRES_SUIVI.map((f) => (
+        <label key={f.code} className="choix">
+          <input type="checkbox" checked={choix.includes(f.code)} onChange={() => setChoix(choix.includes(f.code) ? choix.filter((x) => x !== f.code) : [...choix, f.code])} />
+          {f.libelle}
+        </label>
+      ))}
+      <p className="legende-champ" style={{ margin: "6px 0 0" }}>
+        Aucune case = toutes les parcelles. Le statut se pose dans la fiche.
+      </p>
+      <Pied effacer={() => setChoix([])} />
+    </form>
+  );
+}
+
 function ContenuRadios<T extends string>({
   titre,
   nom,
@@ -389,6 +416,7 @@ export default function BarreFiltres({
           />
         )}
       />
+      <Pastille libelle="Suivi" valeur={resumeSuivi(etat)} contenu={(fermer) => <ContenuSuivi etat={etat} appliquer={appliquer} fermer={fermer} />} />
       <span className="separateur" aria-hidden="true" />
       <div className="segment" role="group" aria-label="Données inconnues">
         <button

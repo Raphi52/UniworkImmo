@@ -16,6 +16,12 @@ export function useSession(): Moi | null {
   return moi;
 }
 
+const PAGES = [
+  { href: "/", libelle: "Carte" },
+  { href: "/autour", libelle: "Autour de moi" },
+  { href: "/couverture", libelle: "Couverture" },
+];
+
 export default function EnTete({ moi, children }: { moi: Moi | null; children?: React.ReactNode }) {
   const chemin = usePathname();
   const router = useRouter();
@@ -33,16 +39,13 @@ export default function EnTete({ moi, children }: { moi: Moi | null; children?: 
       </Link>
       {children ?? <div style={{ flex: 1 }} />}
       <nav className="barre-droite" aria-label="Navigation">
-        {/* Seul le lien vers l'AUTRE page : la barre des filtres garde sa place sur la carte. */}
-        {chemin === "/" ? (
-          <Link href="/couverture" className="lien-barre">
-            Couverture
+        {/* Liens vers les AUTRES pages seulement : la barre des filtres garde sa place sur la carte. */}
+        {/* Sur la carte en ordinateur, « Autour de moi » est un bouton de la carte : la barre garde la place des filtres. */}
+        {PAGES.filter((pg) => pg.href !== chemin).map((pg) => (
+          <Link key={pg.href} href={pg.href} className={chemin === "/" && pg.href === "/autour" ? "lien-barre lien-telephone" : "lien-barre"}>
+            {pg.href === "/" ? "← Carte" : pg.libelle}
           </Link>
-        ) : (
-          <Link href="/" className="lien-barre">
-            ← Carte
-          </Link>
-        )}
+        ))}
         <Fenetre
           etiquette="Compte"
           classe="menu"

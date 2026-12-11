@@ -5,9 +5,10 @@ import { ErreurApi, lireJson } from "@/lib/api";
 import { libelleNiveau } from "@/lib/filtres";
 import { date, dates, eur, m2, m2Dixieme, nombre, note as fNote, pct, points as fPoints, reference } from "@/lib/format";
 import { LIBELLES_CRITERES } from "@/lib/poids";
-import type { ContrainteFiche, Fiche as TFiche, LigneNote, Poids } from "@/lib/types";
+import type { ContrainteFiche, Fiche as TFiche, LigneNote, Poids, Suivi } from "@/lib/types";
 import BadgeNote from "./BadgeNote";
 import { Erreur, Inconnu } from "./Etats";
+import { BlocSuivi } from "./SuiviParcelle";
 
 const ETATS_OBJET: Record<string, string> = { recouvrement: "recouvre", contact: "contact de bord", traverse: "traverse", ponctuel: "ponctuel" };
 
@@ -98,7 +99,21 @@ function DetailNote({ f }: { f: TFiche }) {
   );
 }
 
-export default function Fiche({ id, poids, fermer }: { id: string; poids: Poids | null; fermer: () => void }) {
+export default function Fiche({
+  id,
+  poids,
+  fermer,
+  suiviChange,
+  avant,
+}: {
+  id: string;
+  poids: Poids | null;
+  fermer: () => void;
+  /** Le suivi de la parcelle a changé (liste, carte et compteurs à rafraîchir). */
+  suiviChange?: (id: string, s: Suivi | null) => void;
+  /** Ligne ajoutée sous le titre (ex. distance dans « autour de moi »). */
+  avant?: React.ReactNode;
+}) {
   const [fiche, setFiche] = useState<TFiche | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [essai, setEssai] = useState(0);
@@ -126,29 +141,40 @@ export default function Fiche({ id, poids, fermer }: { id: string; poids: Poids 
   }, [fermer]);
 
   const f = fiche?.id === id ? fiche : null;
+  const pdf = `/api/parcelles/${encodeURIComponent(id)}/pdf${cle ? `?poids=${encodeURIComponent(cle)}` : ""}`;
+  const changerSuivi = (s: Suivi | null) => {
+    setFiche((x) => (x && x.id === id ? { ...x, suivi: s } : x));
+    suiviChange?.(id, s);
+  };
   return (
     <aside className="fiche" aria-label="Fiche parcelle" data-testid="fiche">
       <header className="fiche-entete">
         <span className="surtitre">Fiche parcelle</span>
-        <button type="button" className="bouton bouton-discret bouton-icone" onClick={fermer} aria-label="Fermer la fiche" style={{ gridRow: "span 2" }}>
-          ✕
-        </button>
+        <div className="fiche-actions" style={{ gridRow: "span 2" }}>
+          <a className="bouton" href={pdf} download title="Fiche en PDF : verdict, carte de situation, détail de la note, sources et dates">
+            PDF
+          </a>
+          <button type="button" className="bouton bouton-discret bouton-icone" onClick={fermer} aria-label="Fermer la fiche">
+            ✕
+          </button>
+        </div>
         <h2>{f ? `${f.reference.commune} · ${reference(f.reference.section, f.reference.numero, f.id)}` : id}</h2>
       </header>
       <div className="fiche-corps">
+        {avant}
         {erreur && <Erreur titre="Fiche indisponible" message={erreur} reessayer={() => setEssai((x) => x + 1)} />}
         {!erreur && !f && (
           <div role="status" className="discret">
             Chargement de la fiche…
           </div>
         )}
-        {!erreur && f && <ContenuFiche f={f} />}
+        {!erreur && f && <ContenuFiche f={f} changerSuivi={changerSuivi} />}
       </div>
     </aside>
   );
 }
 
-function ContenuFiche({ f }: { f: TFiche }) {
+function ContenuFiche({ f, changerSuivi }: { f: TFiche; changerSuivi: (s: Suivi | null) => void }) {
   const [interet, contraintes, aVerifier] = verdict(f);
   const risque = etatCritere(f, "risques");
   const recouvrements = f.zones.filter((z) => z.etat === "recouvrement");
@@ -179,6 +205,7 @@ function ContenuFiche({ f }: { f: TFiche }) {
           <span>{aVerifier}</span>
         </li>
       </ul>
+      <BlocSuivi key={f.id} id={f.id} suivi={f.suivi} changer={changerSuivi} />
       <dl className="faits">
         <div>
           <dt>Surface cadastrale</dt>

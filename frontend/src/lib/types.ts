@@ -1,6 +1,8 @@
 // Contrat de l'API du lot 2 (backend/app/schemas.py, publié dans /openapi.json). Seuls les champs lus ici.
 
 export type Etat3 = "present" | "absent" | "inconnu";
+export type StatutSuivi = "a_voir" | "visitee" | "ecartee";
+export type FiltreSuivi = StatutSuivi | "aucun";
 export type Mode = "strict" | "exploration";
 
 export interface Moi {
@@ -47,6 +49,7 @@ export interface Filtres {
   ventes?: "avec" | "sans" | null;
   mode: Mode;
   poids?: Poids | null;
+  suivi?: FiltreSuivi[];
 }
 
 export interface ZonePart {
@@ -105,6 +108,58 @@ export interface ReponseRecherche {
   version: VersionDonnees;
   poids: PoidsSortie;
   couverture: { code_insee: string; nom: string; criteres: Record<string, "connu" | "INCONNU">; couches_non_a_jour: string[] }[];
+  avertissements: string[];
+  suivis: Record<string, Suivi>;
+}
+
+/** Suivi d'une parcelle par l'utilisateur connecté (lot 5). */
+export interface Suivi {
+  parcelle_id: string;
+  statut: StatutSuivi;
+  note_libre: string;
+  cree_le: string;
+  modifie_le: string;
+}
+
+export interface SuiviCarte extends Suivi {
+  commune: string | null;
+  section: string | null;
+  numero: string | null;
+  note: number | null;
+  lon: number | null;
+  lat: number | null;
+}
+
+export interface RechercheEnregistree {
+  id: number;
+  nom: string;
+  filtres: Filtres & { references?: string[]; emprise?: unknown };
+  cree_le: string;
+  modifie_le: string;
+  derniere_visite: string;
+  total: number;
+  nouveaux: number;
+  publications: { couche: string; source: string; publie_le: string; communes: number }[];
+}
+
+export interface Visite {
+  recherche: RechercheEnregistree;
+  nouveaux_ids: string[];
+}
+
+export interface LigneProche extends Ligne {
+  distance_m: number;
+}
+
+export interface ReponseProches {
+  origine: [number, number];
+  rayon_m: number;
+  total: number;
+  limite: number;
+  tri: string;
+  resultats: LigneProche[];
+  suivis: Record<string, Suivi>;
+  poids: PoidsSortie;
   avertissements: string[];
 }
 
@@ -189,6 +244,7 @@ export interface Fiche {
   note: { valeur: number; poids_version: string; calcule_le: string | null; detail: LigneNote[] } | null;
   centre: [number, number];
   version: VersionDonnees;
+  suivi: Suivi | null;
 }
 
 export interface CoucheCouverture {

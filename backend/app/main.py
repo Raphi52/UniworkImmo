@@ -20,13 +20,15 @@ from sqlalchemy import Engine
 
 from app.intergiciels import Garde
 from app.reglages import reglages
-from app.routes import auth, carte, communes, exploitation, parcelles
+from app.routes import auth, carte, communes, exploitation, parcelles, recherches, suivi
 
-VERSION = "0.2.0"
+VERSION = "0.5.0"
 DESCRIPTION = """
 API locale de prospection foncière : recherche et classement des parcelles (note 0-100 expliquée ligne
 par ligne, poids réglables), fiche parcelle avec provenance, tuiles vectorielles, exports CSV/XLSX,
-couverture des données et suivi des imports.
+couverture des données et suivi des imports. Travail au quotidien : suivi des parcelles par utilisateur
+(à voir, visitée, écartée, note libre), recherches enregistrées avec le compte des parcelles nouvelles depuis
+la dernière visite, parcelles autour d'un point (visite sur place) et fiche parcelle en PDF.
 
 **Authentification** : `POST /auth/connexion` pose un cookie de session httpOnly ; toutes les routes
 métier l'exigent (401 sans session). `GET /health` est public.
@@ -42,7 +44,9 @@ Les résultats servent à présélectionner : une zone U ou AU ne prouve pas la 
 TAGS = [
     {"name": "authentification", "description": "Session locale par cookie httpOnly"},
     {"name": "communes", "description": "Territoire importé et couverture des données"},
-    {"name": "parcelles", "description": "Recherche, fiche et export"},
+    {"name": "parcelles", "description": "Recherche, fiche (et PDF), parcelles proches et export"},
+    {"name": "suivi", "description": "Statut et note libre de l'utilisateur par parcelle"},
+    {"name": "recherches enregistrées", "description": "Filtres et poids nommés, parcelles nouvelles depuis la visite"},
     {"name": "carte", "description": "Tuiles vectorielles MVT"},
     {"name": "exploitation", "description": "Santé et imports"},
 ]
@@ -69,14 +73,14 @@ def creer_app(moteur: Engine | None = None) -> FastAPI:
                   lifespan=cycle)
     if moteur is not None:
         app.state.moteur = moteur  # disponible aussi sans démarrage du cycle de vie
-    for module in (auth, communes, parcelles, carte, exploitation):
+    for module in (auth, communes, parcelles, suivi, recherches, carte, exploitation):
         app.include_router(module.routeur)
     # Compression gzip des réponses de plus de 1 Ko si le client l'accepte (tuiles MVT : ÷ 2 à 3).
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(Garde, max_octets=r.requete_max_octets)  # ajouté en dernier = appelé en premier
     if r.cors_origines:
         app.add_middleware(CORSMiddleware, allow_origins=list(r.cors_origines), allow_credentials=True,
-                           allow_methods=["GET", "POST"], allow_headers=["Content-Type", "If-None-Match"],
+                           allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "If-None-Match"],
                            expose_headers=["X-Uniwork-Total", "X-Uniwork-Version-Donnees", "X-Uniwork-Poids",
                                            "Content-Disposition", "ETag"])
     logging.getLogger("uniwork.api").setLevel(logging.INFO)

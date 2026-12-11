@@ -16,6 +16,7 @@ IdParcelle = Annotated[str, StringConstraints(pattern=r"^[0-9]{2}[0-9AB][0-9]{2}
 Code = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_]{1,40}$")]
 SousZone = Annotated[str, StringConstraints(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.+\-/ ]+$")]
 Etat3 = Literal["present", "absent", "inconnu"]
+StatutSuivi = Literal["a_voir", "visitee", "ecartee"]
 
 MAX_SELECTION = 5_000
 
@@ -160,6 +161,10 @@ class Filtres(Entree):
                               "exploration : elle est gardée, avec un avertissement")
     emprise: Emprise | None = None
     poids: Poids | None = Field(None, description="Absent = jeu de poids par défaut (defaut-v1)")
+    suivi: list[Literal["a_voir", "visitee", "ecartee", "aucun"]] = Field(
+        default_factory=list, max_length=4,
+        description="Statuts de suivi de l'utilisateur connecté à retenir (aucun = parcelle non suivie) ; "
+                    "vide = pas de filtre")
 
 
 class Recherche(Filtres):
@@ -218,6 +223,30 @@ class PoidsSortie(BaseModel):
     penalite_inconnu: float
 
 
+class SuiviEntree(Entree):
+    statut: StatutSuivi = Field("a_voir", description="a_voir, visitee ou ecartee")
+    note_libre: str = Field("", max_length=4000, description="Note libre de l'utilisateur (4 000 caractères au plus)")
+
+
+class SuiviSortie(BaseModel):
+    parcelle_id: str
+    statut: StatutSuivi
+    note_libre: str
+    cree_le: datetime
+    modifie_le: datetime
+
+
+class SuiviCarte(SuiviSortie):
+    """Une parcelle suivie, placée sur la carte (lon/lat null si elle n'est plus dans la base)."""
+
+    commune: str | None
+    section: str | None
+    numero: str | None
+    note: float | None = Field(description="Note defaut-v1 de la parcelle")
+    lon: float | None
+    lat: float | None
+
+
 class ReponseRecherche(BaseModel):
     total: int
     page: int
@@ -232,6 +261,8 @@ class ReponseRecherche(BaseModel):
     poids: PoidsSortie
     couverture: list[CouvertureCriteres]
     avertissements: list[str]
+    suivis: dict[str, SuiviSortie] = Field(
+        default_factory=dict, description="Suivi de l'utilisateur connecté pour les parcelles de la page, par id")
 
 
 class ReponsePoints(BaseModel):
@@ -364,6 +395,7 @@ class Fiche(BaseModel):
     centre: list[float] = Field(description="[lon, lat] d'un point intérieur, WGS84")
     geometrie: dict = Field(description="Géométrie GeoJSON en WGS84 (EPSG:4326)")
     version: VersionDonnees
+    suivi: SuiviSortie | None = Field(None, description="Suivi de l'utilisateur connecté (null = non suivie)")
 
 
 # --- export --------------------------------------------------------------------------------------
@@ -373,6 +405,77 @@ class ExportDemande(Entree):
     format: Literal["csv", "xlsx"] = "csv"
     selection: list[IdParcelle] | None = Field(None, max_length=MAX_SELECTION,
                                                description="Lignes choisies ; absent = tout le résultat filtré")
+
+
+# --- autour de moi -------------------------------------------------------------------------------
+
+class DemandeProches(Entree):
+    """Parcelles autour d'un point (position du téléphone ou adresse géocodée), WGS84."""
+
+    lon: float = Field(ge=-180, le=180, examples=[0.6867])
+    lat: float = Field(ge=-90, le=90, examples=[47.3961])
+    rayon_m: int = Field(500, ge=10, le=3000, description="Distance maximale au bord de la parcelle, en mètres")
+    limite: int = Field(50, ge=1, le=200)
+    filtres: Filtres | None = Field(None, description="Filtres d'une recherche (ex. recherche enregistrée) ; "
+                                                      "absent = toutes les parcelles")
+
+
+class LigneProche(LigneResultat):
+    distance_m: float = Field(description="Distance du point au bord de la parcelle (0 = dans la parcelle), "
+                                          "arrondie au mètre")
+
+
+class ReponseProches(BaseModel):
+    origine: list[float] = Field(description="[lon, lat] du point demandé")
+    rayon_m: int
+    total: int = Field(description="Parcelles retenues dans le rayon")
+    limite: int
+    tri: str
+    resultats: list[LigneProche]
+    suivis: dict[str, SuiviSortie]
+    poids: PoidsSortie
+    avertissements: list[str]
+
+
+# --- recherches enregistrées ---------------------------------------------------------------------
+
+class RechercheEnregistreeEntree(Entree):
+    nom: str = Field(min_length=1, max_length=80, examples=["Tours — scénario de référence"])
+    filtres: Filtres = Field(description="Filtres et poids de la recherche (corps de /parcelles/search sans page)")
+
+    @model_validator(mode="after")
+    def _nom(self):
+        self.nom = " ".join(self.nom.split())
+        if not self.nom:
+            raise ValueError("nom vide")
+        return self
+
+
+class PublicationDepuis(BaseModel):
+    couche: str
+    source: str
+    publie_le: datetime = Field(description="Dernière publication de la couche depuis la visite")
+    communes: int
+
+
+class RechercheEnregistree(BaseModel):
+    id: int
+    nom: str
+    filtres: Filtres
+    cree_le: datetime
+    modifie_le: datetime
+    derniere_visite: datetime
+    total: int = Field(description="Parcelles retenues aujourd'hui")
+    nouveaux: int = Field(description="Parcelles retenues aujourd'hui et absentes du résultat à la dernière visite "
+                                      "(nouvel import, changement de zonage, nouvelle vente…)")
+    publications: list[PublicationDepuis] = Field(
+        description="Couches republiées depuis la dernière visite sur les communes de la recherche")
+
+
+class Visite(BaseModel):
+    recherche: RechercheEnregistree
+    nouveaux_ids: list[str] = Field(description="Parcelles nouvelles depuis la visite précédente, dans l'ordre de "
+                                                "la recherche (1 000 au plus)")
 
 
 # --- exploitation --------------------------------------------------------------------------------

@@ -1,7 +1,8 @@
 // État des filtres dans l'interface, et sa traduction en corps de POST /parcelles/search.
 
 import { nombre } from "./format";
-import type { Commune, FiltreContrainte, Filtres, Mode, Poids } from "./types";
+import { FILTRES_SUIVI } from "./suivi";
+import type { Commune, FiltreContrainte, FiltreSuivi, Filtres, Mode, Poids } from "./types";
 
 export type Famille = "U" | "AU" | "A" | "N";
 export const FAMILLES: Famille[] = ["U", "AU", "A", "N"];
@@ -33,6 +34,7 @@ export interface EtatFiltres {
   servitudesExclues: string;
   ventes: "toutes" | "avec" | "sans";
   mode: Mode;
+  suivi: FiltreSuivi[];
 }
 
 export function filtresVides(communes: string[]): EtatFiltres {
@@ -51,6 +53,7 @@ export function filtresVides(communes: string[]): EtatFiltres {
     servitudesExclues: "",
     ventes: "toutes",
     mode: "strict",
+    suivi: [],
   };
 }
 
@@ -101,7 +104,37 @@ export function versApi(e: EtatFiltres, poids: Poids | null): Filtres {
     ventes: e.ventes === "toutes" ? null : e.ventes,
     mode: e.mode,
     poids,
+    ...(e.suivi.length ? { suivi: e.suivi } : {}),
   };
+}
+
+/** Filtres de l'API (recherche enregistrée) → état de l'interface et poids. Inverse de versApi. */
+export function depuisApi(f: Filtres): { etat: EtatFiltres; poids: Poids | null } {
+  const e = filtresVides(f.communes ?? []);
+  if (f.surface) {
+    e.surfaceMin = f.surface.min_m2 ?? null;
+    e.surfaceMax = f.surface.max_m2 ?? null;
+  }
+  if (f.zonage) {
+    e.familles = [...f.zonage.familles];
+    e.sousZones = f.zonage.sous_zones.join(", ");
+    e.zonageMode = f.zonage.mode;
+    e.couvertureMin = f.zonage.couverture_min_pct;
+  }
+  e.bati = f.bati ?? "tous";
+  for (const c of f.contraintes ?? []) {
+    if (c.type === "zone_risque" && c.categorie === "inondation") {
+      e.inondation = c.presence;
+      e.inondationNiveaux = c.niveaux ?? [];
+      e.inondationSeuil = c.seuil;
+    } else if (c.type === "servitude" && c.presence === "exclure") {
+      e.servitudesExclues = [e.servitudesExclues, c.categorie].filter(Boolean).join(", ");
+    }
+  }
+  e.ventes = f.ventes ?? "toutes";
+  e.mode = f.mode ?? "strict";
+  e.suivi = [...(f.suivi ?? [])];
+  return { etat: e, poids: f.poids ?? null };
 }
 
 // --- résumés affichés dans les pastilles (null = filtre inactif) ---------------------------------
@@ -143,6 +176,11 @@ export function resumeVentes(e: EtatFiltres): string | null {
   return e.ventes === "avec" ? "avec" : e.ventes === "sans" ? "aucune" : null;
 }
 
+export function resumeSuivi(e: EtatFiltres): string | null {
+  if (!e.suivi.length) return null;
+  return e.suivi.map((s) => FILTRES_SUIVI.find((x) => x.code === s)?.libelle.toLowerCase() ?? s).join(", ");
+}
+
 export function nbFiltresActifs(e: EtatFiltres): number {
-  return [resumeSurface(e), resumeZonage(e), resumeBati(e), resumeRisques(e), resumeVentes(e)].filter(Boolean).length;
+  return [resumeSurface(e), resumeZonage(e), resumeBati(e), resumeRisques(e), resumeVentes(e), resumeSuivi(e)].filter(Boolean).length;
 }
