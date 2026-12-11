@@ -1,0 +1,43 @@
+# Environnement local (micromamba, Python, PostgreSQL, cluster, donnees brutes) : scripts\env.ps1
+.local/
+
+# Secrets : .env est genere par "scripts\env.ps1 init" ; seul .env.example est versionne
+.env
+.env.*
+!.env.example
+
+# Donnees (brutes, intermediaires, exports) : jamais dans git
+/data/
+*.gpkg
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.csv.gz
+*.json.gz
+*.zip
+*.dump
+*.sql.gz
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+build/
+dist/
+.venv/
+
+# Node / Next.js (frontend)
+node_modules/
+.next/
+out/
+
+# Systeme et editeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,200 @@
+"""Orchestration d'un import : brut + empreinte + date + licence -> transit -> contrôles ->
+publication atomique (croisements et notes compris) -> journal.
+
+Une source indisponible ou au format changé n'arrête pas l'import : sa couche est enregistrée
+« indisponible » (ou « echec ») avec la raison, la version précédente éventuelle reste servie,
+et la couverture la montre INCONNUE si aucune version n'existe.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+import traceback
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+import geopandas as gpd
+from shapely import wkb
+from sqlalchemy import Engine, text
+
+from ingestion import publication, staging
+from ingestion.brut import Entrepot, SourceIndisponible
+from ingestion.couches import COUCHES
+from ingestion.sources import ContexteCommune, Indisponible, Lot
+from ingestion.sources import bdtopo, cadastre, decoupage, dvf, georisques, gpu
+from scoring import JeuDePoids
+
+SOURCES = [decoupage, cadastre, bdtopo, gpu, georisques, dvf]
+
+
+def _maintenant() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Journal:
+    """Étapes horodatées du job, affichées au fil de l'eau et rangées dans import_job.journal."""
+
+    def __init__(self, sortie: Callable[[str], None] = print):
+        self.etapes: list[dict[str, Any]] = []
+        self.sortie = sortie
+
+    def noter(self, commune: str, etape: str, etat: str, duree: float, **infos: Any) -> None:
+        self.etapes.append({"commune": commune, "etape": etape, "etat": etat, "duree_s": round(duree, 2),
+                            "fin": _maintenant().isoformat(), **infos})
+        resume = ", ".join(f"{k}={v}" for k, v in infos.items() if k in ("retenus", "rejets", "reparees", "raison"))
+        self.sortie(f"[{_maintenant():%H:%M:%S}] {commune} {etape:<24} {etat:<12} {duree:7.1f} s  {resume}")
+
+
+def ouvrir_job(engine: Engine, commande: str, communes: list[str]) -> int:
+    with engine.begin() as conn:
+        return conn.execute(text("INSERT INTO import_job (commande, communes) VALUES (:c, :k) RETURNING id"),
+                            {"c": commande, "k": communes}).scalar_one()
+
+
+def fermer_job(engine: Engine, job_id: int, etat: str, journal: Journal, erreurs: list, compteurs: dict) -> None:
+    with engine.begin() as conn:
+        conn.execute(text("""
+            UPDATE import_job SET fin = now(), etat = :etat, journal = CAST(:j AS jsonb),
+                   erreurs = CAST(:e AS jsonb), compteurs = CAST(:c AS jsonb) WHERE id = :id
+        """), {"etat": etat, "j": json.dumps(journal.etapes, ensure_ascii=False, default=str),
+               "e": json.dumps(erreurs, ensure_ascii=False, default=str),
+               "c": json.dumps(compteurs, ensure_ascii=False, default=str), "id": job_id})
+
+
+def _creer_version(engine: Engine, job_id: int, insee: str, lot: Lot | Indisponible, entrepot: Entrepot) -> int:
+    couche = COUCHES[lot.couche]
+    if isinstance(lot, Indisponible):
+        valeurs = {"source": couche.source, "couche": lot.couche, "perimetre": insee, "url": lot.url,
+                   "etat": "indisponible", "erreurs": json.dumps([{"raison": lot.raison}], ensure_ascii=False),
+                   "job": job_id, "licence": None, "attribution": None, "fichier": None, "sha": None,
+                   "octets": None, "millesime": None, "telecharge": _maintenant(), "crs": None, "compteurs": "{}"}
+    else:
+        chemins = [b.relatif(entrepot.racine) for b in lot.brut]
+        shas = [b.sha256 for b in lot.brut]
+        sha = shas[0] if len(shas) == 1 else hashlib.sha256("".join(shas).encode()).hexdigest()
+        compteurs = {**lot.compteurs, "fichiers_bruts": dict(zip(chemins, shas)),
+                     "depuis_cache": [b.relatif(entrepot.racine) for b in lot.brut if b.depuis_cache]}
+        if lot.remarques:
+            compteurs["remarques"] = lot.remarques
+        valeurs = {"source": couche.source, "couche": lot.couche, "perimetre": insee, "url": lot.url,
+                   "etat": "en_cours", "erreurs": "[]", "job": job_id, "licence": lot.licence,
+                   "attribution": lot.attribution, "fichier": "; ".join(chemins), "sha": sha,
+                   "octets": sum(b.octets for b in lot.brut), "millesime": lot.millesime,
+                   "telecharge": min(b.telecharge_le for b in lot.brut) if lot.brut else _maintenant(),
+                   "crs": lot.crs_source, "compteurs": json.dumps(compteurs, ensure_ascii=False, default=str)}
+    with engine.begin() as conn:
+        return conn.execute(text("""
+            INSERT INTO source_version (source, couche, perimetre, url, licence, attribution, fichier_brut,
+              empreinte_sha256, octets, millesime, telecharge_le, etat, crs_source, compteurs, erreurs, import_job_id)
+            VALUES (:source, :couche, :perimetre, :url, :licence, :attribution, :fichier, :sha, :octets, :millesime,
+              :telecharge, :etat, :crs, CAST(:compteurs AS jsonb), CAST(:erreurs AS jsonb), :job)
+            RETURNING id
+        """), valeurs).scalar_one()
+
+
+def _maj_version(engine: Engine, version_id: int, etat: str, compteurs: dict | None = None,
+                 erreurs: list | None = None) -> None:
+    with engine.begin() as conn:
+        conn.execute(text("""
+            UPDATE source_version SET etat = :etat,
+              compteurs = compteurs || CAST(:c AS jsonb), erreurs = erreurs || CAST(:e AS jsonb)
+            WHERE id = :id
+        """), {"etat": etat, "c": json.dumps(compteurs or {}, ensure_ascii=False, default=str),
+               "e": json.dumps(erreurs or [], ensure_ascii=False, default=str), "id": version_id})
+
+
+def _commune_en_base(engine: Engine, ctx: ContexteCommune) -> bool:
+    with engine.connect() as conn:
+        ligne = conn.execute(text("SELECT nom, code_epci, ST_AsBinary(geom) FROM commune WHERE code_insee = :i"),
+                             {"i": ctx.insee}).first()
+    if ligne is None:
+        return False
+    ctx.nom, ctx.code_epci = ligne[0], ligne[1]
+    ctx.geom_l93 = wkb.loads(bytes(ligne[2]))
+    ctx.geom_wgs84 = gpd.GeoSeries([ctx.geom_l93], crs=2154).to_crs(4326).iloc[0]
+    return True
+
+
+def importer_commune(engine: Engine, job_id: int, insee: str, entrepot: Entrepot, poids: JeuDePoids,
+                     journal: Journal, sources: list | None = None) -> dict[str, Any]:
+    ctx = ContexteCommune(insee, entrepot)
+    validees: dict[str, int] = {}
+    bilan: dict[str, Any] = {"couches": {}, "etat": "reussi", "erreurs": []}
+    for module in sources or SOURCES:
+        t0 = time.perf_counter()
+        if "commune" not in module.COUCHES and ctx.geom_l93 is None and not _commune_en_base(engine, ctx):
+            raison = "contour communal indisponible (API Découpage administratif) et absent de la base"
+            for c in module.COUCHES:
+                _creer_version(engine, job_id, insee, Indisponible(c, raison), entrepot)
+                bilan["couches"][c] = {"etat": "indisponible", "raison": raison}
+            bilan["etat"] = "echec"
+            journal.noter(insee, module.__name__.rsplit(".", 1)[-1], "indisponible", 0, raison=raison)
+            continue
+        try:
+            elements = module.extraire(ctx)
+        except SourceIndisponible as exc:
+            elements = [Indisponible(c, str(exc)) for c in module.COUCHES]
+        except Exception as exc:  # format changé, réponse inattendue : tracé, jamais silencieux
+            elements = [Indisponible(c, f"format inattendu : {exc!r}") for c in module.COUCHES]
+            bilan["erreurs"].append({"source": module.__name__, "trace": traceback.format_exc(limit=5)})
+        duree_extraction = time.perf_counter() - t0
+        for el in elements:
+            t1 = time.perf_counter()
+            version_id = _creer_version(engine, job_id, insee, el, entrepot)
+            if isinstance(el, Indisponible):
+                bilan["couches"][el.couche] = {"etat": "indisponible", "raison": el.raison, "version": version_id}
+                journal.noter(insee, el.couche, "indisponible", duree_extraction, raison=el.raison[:160])
+                continue
+            couche = COUCHES[el.couche]
+            if el.donnees is None:  # couche d'information sans objets
+                _maj_version(engine, version_id, "validee")
+                validees[el.couche] = version_id
+                bilan["couches"][el.couche] = {"etat": "validee", "version": version_id, **el.compteurs}
+                journal.noter(insee, el.couche, "validee", duree_extraction)
+                continue
+            try:
+                with engine.begin() as conn:
+                    res = staging.charger(conn, couche, insee, el.donnees, ctx.emprise_wkt())
+                etat = "validee"
+                erreurs = [{"repare_ou_rejete": t} for t in res.traces]
+                if couche.non_vide and res.retenus == 0:
+                    etat = "echec"
+                    erreurs.append({"raison": "aucune ligne retenue : source vide ou format changé"})
+                _maj_version(engine, version_id, etat, {"controles": res.compteurs()}, erreurs)
+                if etat == "validee":
+                    validees[el.couche] = version_id
+                bilan["couches"][el.couche] = {"etat": etat, "version": version_id, **res.compteurs()}
+                journal.noter(insee, el.couche, etat, duree_extraction + time.perf_counter() - t1,
+                              retenus=res.retenus, rejets=res.rejets, reparees=res.reparees)
+            except Exception as exc:
+                _maj_version(engine, version_id, "echec", erreurs=[{"raison": repr(exc)}])
+                bilan["couches"][el.couche] = {"etat": "echec", "raison": repr(exc), "version": version_id}
+                bilan["erreurs"].append({"couche": el.couche, "trace": traceback.format_exc(limit=5)})
+                journal.noter(insee, el.couche, "echec", time.perf_counter() - t1, raison=repr(exc)[:160])
+            duree_extraction = 0.0
+
+    if "mutation_parcelle" in validees and "mutation" not in validees:
+        # Liens sans leurs mutations : non publiables, dit tel quel (jamais « validée » pour rien).
+        raison = "couche mutation non validée : liens mutation-parcelle non publiés"
+        _maj_version(engine, validees.pop("mutation_parcelle"), "echec", erreurs=[{"raison": raison}])
+        bilan["couches"]["mutation_parcelle"] = {**bilan["couches"]["mutation_parcelle"], "etat": "echec",
+                                                 "raison": raison}
+    if bilan["etat"] != "echec" and any(c["etat"] != "validee" for c in bilan["couches"].values()):
+        bilan["etat"] = "partiel"
+    if ctx.geom_l93 is None:
+        bilan["etat"] = "echec"
+        return bilan
+    t0 = time.perf_counter()
+    try:
+        bilan["publication"] = publication.publier_commune(engine, job_id, insee, validees, poids)
+        journal.noter(insee, "publication", "publiee", time.perf_counter() - t0)
+    except Exception as exc:
+        for version_id in validees.values():
+            _maj_version(engine, version_id, "echec",
+                         erreurs=[{"raison": f"publication annulée, version précédente conservée : {exc!r}"}])
+        bilan["etat"] = "echec"
+        bilan["erreurs"].append({"etape": "publication", "trace": traceback.format_exc(limit=8)})
+        journal.noter(insee, "publication", "echec", time.perf_counter() - t0, raison=repr(exc)[:160])
+    return bilan

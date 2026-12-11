@@ -1,0 +1,35 @@
+{
+  "version": "defaut-v1",
+  "date": "2026-12-11",
+  "description": "Jeu de poids par défaut (lot 1). Scénario de référence du dossier, page 3 : 500-5000 m², zone U ou AU, sans bâti identifié, hors zone inondable identifiée. Les pondérations font 100 ; un critère INCONNU retire penalite_inconnu points au lieu de rapporter sa pondération.",
+  "ponderations": {
+    "surface_utile": 30,
+    "absence_bati": 25,
+    "risques": 20,
+    "forme": 10,
+    "marche": 15
+  },
+  "penalite_inconnu": 8,
+  "parametres": {
+    "surface_min_m2": 500,
+    "surface_max_m2": 5000,
+    "surface_nulle_au_dela_m2": 20000,
+    "bati_part_annulante_pct": 25,
+    "risque_score_par_niveau": {
+      "frequent": 0.0,
+      "moyen": 0.2,
+      "perimetre": 0.3,
+      "extreme": 0.7
+    },
+    "compacite_reference": 0.785,
+    "marche_rayon_m": 500,
+    "marche_ventes_pour_score_max": 5
+  },
+  "explications": {
+    "surface_utile": "m² de la parcelle en zone U ou AU (recouvrements seulement) ; score 1 entre surface_min_m2 et surface_max_m2 bornes incluses, proportionnel en dessous, décroissant jusqu'à 0 à surface_nulle_au_dela_m2.",
+    "absence_bati": "1 sans bâti identifié ; sinon 1 - emprise bâtie / bati_part_annulante_pct (0 au-delà). Emprise = union des bâtiments cadastre et BD TOPO.",
+    "risques": "Zones inondables Géorisques recouvrant la parcelle : score du niveau le plus contraignant (cartes TRI : fréquent, moyen, extrême ; périmètre de PPRI). 1 hors zone identifiée. Un simple contact ne pénalise pas.",
+    "forme": "Compacité 4πA/P² rapportée à celle d'un carré (0,785), plafonnée à 1.",
+    "marche": "Ventes de terrain nu à lien fiable (mono-parcelle, surface connue) à moins de marche_rayon_m, hors ventes de la parcelle elle-même : score = nombre / marche_ventes_pour_score_max, plafonné à 1. Prix au m² médian affiché seulement pour ces ventes."
+  }
+}

@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "uniwork-immo-backend"
+version = "0.1.0"
+description = "Uniwork Immo - moteur de donnees foncieres (ingestion, croisements, note) et API"
+requires-python = ">=3.12"
+# Fournies par .local\env (conda-forge, scripts\env.ps1 install) : GDAL et PostGIS ne s'installent
+# pas proprement par pip sous Windows, d'ou l'environnement conda plutot qu'un venv.
+dependencies = [
+  "geopandas>=1.0",
+  "pyogrio>=0.9",
+  "shapely>=2.0",
+  "sqlalchemy>=2.0",
+  "geoalchemy2>=0.15",
+  "alembic>=1.13",
+  "psycopg>=3.1",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["db*", "ingestion*", "scoring*", "app*"]
+
+[tool.setuptools.package-data]
+scoring = ["poids/*.json"]
+
+[tool.pytest.ini_options]
+# "pytest backend" depuis la racine du depot : rootdir = backend, paquets importables depuis ici.
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+  "db: test qui utilise la base PostgreSQL/PostGIS de test (UNIWORK_TEST_DATABASE_URL)",
+]
