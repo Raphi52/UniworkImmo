@@ -1,0 +1,149 @@
+# Pile Docker Compose Uniwork Immo : base PostGIS, migrations, API, import planifie, interface, HTTPS.
+#
+#   cd infra
+#   .\generer-env.ps1                      # cree infra\.env avec des mots de passe aleatoires
+#   docker compose up -d --build           # construit et demarre tout
+#   docker compose run --rm worker python -m ingestion run --communes 37261   # premier import (Tours)
+#   docker compose exec api python -m app creer-compte admin                  # premier compte
+#   -> https://localhost
+#
+# Variables : infra\.env (modele : infra\.env.example, sans secret). Detail : README.md, section Docker.
+name: uniwork-immo
+
+x-backend: &backend
+  build:
+    context: ..
+    dockerfile: infra/backend.Dockerfile
+  image: uniwork-immo/backend:local
+  restart: unless-stopped
+  environment: &backend-env
+    TZ: ${TZ:-Europe/Paris}
+    UNIWORK_DATA_DIR: /donnees
+
+services:
+  db:
+    # postgis/postgis:16-3.5 + postgres/20-uniwork.sh integre (aucun montage du poste : db.Dockerfile)
+    build:
+      context: .
+      dockerfile: db.Dockerfile
+    image: uniwork-immo/db:local
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD absent de infra/.env (generer-env.ps1)}
+      UNIWORK_PROPRIO_MDP: ${UNIWORK_PROPRIO_MDP:?UNIWORK_PROPRIO_MDP absent de infra/.env}
+      UNIWORK_API_MDP: ${UNIWORK_API_MDP:?UNIWORK_API_MDP absent de infra/.env}
+      TZ: ${TZ:-Europe/Paris}
+    # Reglages pour une machine virtuelle Docker de 2 Go ; a relever avec la memoire disponible.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${UNIWORK_PG_SHARED_BUFFERS:-256MB}
+      - -c
+      - work_mem=${UNIWORK_PG_WORK_MEM:-32MB}
+      - -c
+      - maintenance_work_mem=${UNIWORK_PG_MAINTENANCE_WORK_MEM:-256MB}
+      - -c
+      - effective_cache_size=${UNIWORK_PG_EFFECTIVE_CACHE_SIZE:-1GB}
+      - -c
+      - random_page_cost=1.1
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Port publie sur 127.0.0.1 seulement : psql et outils SIG du poste (scripts\sauvegarder.ps1 -Docker
+    # passe par docker compose exec et n'en a pas besoin).
+    ports:
+      - "127.0.0.1:${UNIWORK_PORT_DB:-55433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d uniwork"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  migrations:
+    <<: *backend
+    restart: "no"
+    command: ["python", "/app/infra/worker/preparer_base.py"]
+    environment:
+      <<: *backend-env
+      UNIWORK_DATABASE_URL: postgresql+psycopg://uniwork:${UNIWORK_PROPRIO_MDP}@db:5432/uniwork
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      # Role a droits minimaux : lecture des donnees, ecriture des seuls comptes et sessions (schema app).
+      UNIWORK_DATABASE_URL: postgresql+psycopg://uniwork_api:${UNIWORK_API_MDP}@db:5432/uniwork
+      UNIWORK_COOKIE_SECURE: "1"
+      UNIWORK_SESSION_HEURES: ${UNIWORK_SESSION_HEURES:-12}
+      UNIWORK_EXPORT_MAX_LIGNES: ${UNIWORK_EXPORT_MAX_LIGNES:-50000}
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    <<: *backend
+    command: ["python", "/app/infra/worker/planificateur.py"]
+    environment:
+      <<: *backend-env
+      # Role proprietaire : l'import cree ses tables de transit (schema staging) et publie.
+      UNIWORK_DATABASE_URL: postgresql+psycopg://uniwork:${UNIWORK_PROPRIO_MDP}@db:5432/uniwork
+      UNIWORK_IMPORT_JOUR: ${UNIWORK_IMPORT_JOUR:-dimanche}
+      UNIWORK_IMPORT_HEURE: ${UNIWORK_IMPORT_HEURE:-03:00}
+      UNIWORK_IMPORT_PARALLELES: ${UNIWORK_IMPORT_PARALLELES:-2}
+      UNIWORK_IMPORT_IMMEDIAT: ${UNIWORK_IMPORT_IMMEDIAT:-0}
+    volumes:
+      - donnees:/donnees
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: ../infra/frontend.Dockerfile
+      args:
+        UNIWORK_API_URL: http://api:8000
+    image: uniwork-immo/frontend:local
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    # caddy:2-alpine + Caddyfile integre (caddy.Dockerfile)
+    build:
+      context: .
+      dockerfile: caddy.Dockerfile
+    image: uniwork-immo/caddy:local
+    restart: unless-stopped
+    environment:
+      UNIWORK_DOMAINE: ${UNIWORK_DOMAINE:-localhost}
+      UNIWORK_TLS: ${UNIWORK_TLS:-internal}
+    # 127.0.0.1 par defaut : l'outil reste local. 0.0.0.0 l'ouvre au reseau du poste (pare-feu a regler).
+    ports:
+      - "${UNIWORK_ECOUTE:-127.0.0.1}:${UNIWORK_PORT_HTTP:-80}:80"
+      - "${UNIWORK_ECOUTE:-127.0.0.1}:${UNIWORK_PORT_HTTPS:-443}:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - frontend
+
+volumes:
+  pgdata:
+  donnees:
+  caddy_data:
+  caddy_config:

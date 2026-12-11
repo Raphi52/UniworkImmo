@@ -1,0 +1,5 @@
+# Scripts executes dans les conteneurs Linux : fins de ligne LF quel que soit core.autocrlf.
+*.sh text eol=lf
+*.py text eol=lf
+Caddyfile text eol=lf
+*.Dockerfile text eol=lf

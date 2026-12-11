@@ -1,0 +1,3 @@
+# Contexte = infra/ : seul le script d'initialisation entre ; jamais infra/.env (secrets).
+**
+!postgres/20-uniwork.sh

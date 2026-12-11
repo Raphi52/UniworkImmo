@@ -1,0 +1,12 @@
+# Contexte = racine du depot : seuls backend/, config/ et infra/ servent a l'image.
+# Jamais de secret (.env), de donnees (.local) ni de depot git dans l'image.
+**
+!backend/
+!config/
+!infra/requirements.txt
+!infra/worker/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+backend/tests/
+**/.env

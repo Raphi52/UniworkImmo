@@ -1,0 +1,36 @@
+# Reverse proxy HTTPS de la pile Docker Uniwork Immo (service caddy de docker-compose.yml).
+#   /api/*  -> API FastAPI (prefixe /api retire : /api/health -> /health)
+#   le reste -> interface Next.js
+# UNIWORK_DOMAINE (defaut localhost) et UNIWORK_TLS (defaut internal) viennent de infra/.env.
+# "internal" : certificat emis par l'autorite locale de Caddy, rien ne sort du poste ; le navigateur
+# l'accepte apres import de la racine (README, section Docker). Une adresse e-mail a la place de
+# "internal" ferait demander un certificat public (Let's Encrypt) pour un vrai nom de domaine.
+{
+	admin off
+}
+
+{$UNIWORK_DOMAINE:localhost} {
+	tls {$UNIWORK_TLS:internal}
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

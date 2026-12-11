@@ -1,0 +1,3 @@
+# Contexte = infra/ : seul le Caddyfile entre ; jamais infra/.env (secrets).
+**
+!Caddyfile
