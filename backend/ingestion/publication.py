@@ -43,6 +43,11 @@ CONFLITS: dict[str, str] = {
     "mutation_parcelle": "ON CONFLICT DO NOTHING",
 }
 SANS_SUPPRESSION = {"commune", "document_urbanisme", "mutation_parcelle"}
+# Lignes partagées entre communes (document d'un PLUi : 10 communes de Touraine-Est Vallées) :
+# publiées en fin de transaction. Deux communes publiées en parallèle se disputent la même ligne ;
+# la verrouiller en dernier réduit l'attente de l'autre à la fin de la transaction (quelques ms)
+# au lieu des croisements et des notes (minutes, au-delà du lock_timeout).
+PUBLIEES_EN_DERNIER = ("document_urbanisme",)
 
 
 def _remplacer(conn: Connection, couche: Couche, insee: str, version_id: int) -> int:
@@ -85,7 +90,7 @@ def publier_commune(engine: Engine, job_id: int | None, insee: str, validees: di
         conn.execute(text("SET LOCAL lock_timeout = '60s'"))
         t = time.perf_counter()
         for nom in ORDRE_PUBLICATION:
-            if nom in validees:
+            if nom in validees and nom not in PUBLIEES_EN_DERNIER:
                 rapport["publiees"][nom] = _remplacer(conn, COUCHES[nom], insee, validees[nom])
         rapport["durees_s"]["remplacement"] = round(time.perf_counter() - t, 1)
         t = time.perf_counter()
@@ -94,6 +99,9 @@ def publier_commune(engine: Engine, job_id: int | None, insee: str, validees: di
         t = time.perf_counter()
         rapport["notes"] = notation.noter_commune(conn, insee, job_id, poids, validees)
         rapport["durees_s"]["notes"] = round(time.perf_counter() - t, 1)
+        for nom in PUBLIEES_EN_DERNIER:
+            if nom in validees:
+                rapport["publiees"][nom] = _remplacer(conn, COUCHES[nom], insee, validees[nom])
         for nom, version_id in validees.items():
             couche = COUCHES[nom]
             conn.execute(text("""

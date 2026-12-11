@@ -38,21 +38,20 @@ COLONNES = [
 
 
 def _annees_et_version(ctx: ContexteCommune) -> tuple[list[int], str | None]:
-    cle = "dvf:annees"
-    if cle not in ctx.entrepot.memo:
+    def lire() -> tuple[list[int], str | None]:
         racine = ctx.entrepot.requete(RACINE).text
         versions = sorted(set(re.findall(r'href="/geo-dvf/(\d{4}-\d{2})/"', racine)))
         liste = ctx.entrepot.requete(RACINE + "latest/csv/").text
         annees = sorted({int(a) for a in re.findall(r'/latest/csv/(\d{4})/', liste)})
         if not annees:
             raise SourceIndisponible(f"{RACINE}latest/csv/ : aucune année listée (format changé ?)")
-        ctx.entrepot.memo[cle] = (annees[-DVF_NB_ANNEES:], versions[-1] if versions else None)
-    return ctx.entrepot.memo[cle]
+        return annees[-DVF_NB_ANNEES:], versions[-1] if versions else None
+
+    return ctx.entrepot.memoiser("dvf:annees", lire)
 
 
 def _departement(ctx: ContexteCommune, annees: list[int]):
-    cle = f"dvf:{ctx.departement}"
-    if cle not in ctx.entrepot.memo:
+    def lire():
         bruts, tables = [], []
         for annee in annees:
             url = URL_ANNEE.format(annee=annee, dep=ctx.departement)
@@ -64,8 +63,9 @@ def _departement(ctx: ContexteCommune, annees: list[int]):
             df["annee_fichier"] = annee
             bruts.append(brut)
             tables.append(df)
-        ctx.entrepot.memo[cle] = (bruts, pd.concat(tables, ignore_index=True))
-    return ctx.entrepot.memo[cle]
+        return bruts, pd.concat(tables, ignore_index=True)
+
+    return ctx.entrepot.memoiser(f"dvf:{ctx.departement}", lire)
 
 
 def agreger(lignes: pd.DataFrame, insee: str) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -136,6 +136,14 @@ def agreger(lignes: pd.DataFrame, insee: str) -> tuple[pd.DataFrame, pd.DataFram
     m = m[m["code_insee"] == insee]
     liens = liens[liens["mutation_id"].isin(m.index)]
     return m.reset_index(drop=True), liens.reset_index(drop=True)
+
+
+def jeton(ctx: ContexteCommune) -> dict[str, str]:
+    """Millésime (« geo-dvf AAAA-MM ») que donnerait un import, lu dans l'index sans télécharger."""
+    _, version = _annees_et_version(ctx)
+    if version is None:
+        raise SourceIndisponible(f"{RACINE} : version geo-dvf illisible dans l'index")
+    return {c: f"geo-dvf {version}" for c in COUCHES}
 
 
 def extraire(ctx: ContexteCommune) -> list[Lot | Indisponible]:

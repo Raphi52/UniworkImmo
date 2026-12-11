@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import geopandas as gpd
@@ -44,6 +45,7 @@ def _wfs(ctx: ContexteCommune, base: str, couche: str, nom: str) -> tuple[Any, g
     x0, y0, x1, y1 = ctx.bbox_l93()
     features: list[dict] = []
     depart = 0
+    comptage = None
     while True:
         params = {
             "service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": f"ms:{couche}",
@@ -51,6 +53,16 @@ def _wfs(ctx: ContexteCommune, base: str, couche: str, nom: str) -> tuple[Any, g
             "bbox": f"{x0},{y0},{x1},{y1},urn:ogc:def:crs:EPSG::2154", "count": WFS_PAGE, "startIndex": depart,
         }
         rep = ctx.entrepot.requete(base, params)
+        if not rep.content.strip():
+            # Constaté le 11/12/2026 (montée à 6 communes) : sans objet dans l'emprise, ces WFS
+            # MapServer rendent HTTP 200 et un corps VIDE, pas une collection vide. « Aucun objet »
+            # n'est retenu que si le comptage du service (resultType=hits) l'annonce.
+            comptage = _comptage(ctx, base, params)
+            if comptage == 0 or (comptage is not None and 0 < depart and comptage <= depart):
+                break
+            annonce = "un nombre illisible" if comptage is None else str(comptage)
+            raise SourceIndisponible(f"{base} {couche} : réponse vide alors que le comptage du service "
+                                     f"annonce {annonce} objet(s)")
         try:
             fc = rep.json()
         except ValueError as exc:
@@ -60,9 +72,20 @@ def _wfs(ctx: ContexteCommune, base: str, couche: str, nom: str) -> tuple[Any, g
         if len(page) < WFS_PAGE:
             break
         depart += WFS_PAGE
+    meta = {"couche": couche, "bbox_l93": [x0, y0, x1, y1]}
+    if comptage is not None:
+        meta["reponse_vide_comptage_hits"] = comptage
     brut = ctx.entrepot.enregistrer_json("georisques", nom, {"type": "FeatureCollection", "features": features},
-                                         base, {"couche": couche, "bbox_l93": [x0, y0, x1, y1]})
+                                         base, meta)
     return brut, _gdf(features)
+
+
+def _comptage(ctx: ContexteCommune, base: str, params: dict[str, Any]) -> int | None:
+    """Nombre d'objets annoncé par le WFS (``resultType=hits``), None s'il est illisible."""
+    p = {k: v for k, v in params.items() if k not in ("outputFormat", "count", "startIndex")}
+    p["resultType"] = "hits"
+    m = re.search(r'numberMatched="(\d+)"', ctx.entrepot.requete(base, p).text)
+    return int(m.group(1)) if m else None
 
 
 def _gdf(features: list[dict]) -> gpd.GeoDataFrame:

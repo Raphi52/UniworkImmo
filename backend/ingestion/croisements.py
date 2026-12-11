@@ -10,6 +10,14 @@ Méthode : ST_Intersects (index GiST) puis ST_Intersection et ST_Area ; une parc
 couverte (ST_CoveredBy) prend sa propre surface sans calcul d'intersection. Les grands polygones
 (zones, aléas, servitudes) sont découpés par ST_Subdivide pour borner le coût des intersections ;
 les morceaux sont ensuite resommés par objet. Recouvrement / contact : voir ingestion.parametres.
+
+Parcelles et bâtiments de la commune sont d'abord copiés dans des tables temporaires indexées
+et analysées. Constaté à la montée en charge (palier P1, Joué-lès-Tours) : la commune vient d'être
+insérée dans la transaction, les statistiques des tables partagées ne la connaissent pas encore,
+PostgreSQL l'estime à une ligne et croise chaque parcelle avec chaque bâtiment par l'index
+``code_insee`` (plus de 5 minutes au lieu de quelques secondes). Un ANALYZE des tables partagées
+dans la transaction bloquerait les communes publiées en parallèle (verrou tenu jusqu'au COMMIT) ;
+les tables temporaires n'appartiennent qu'à la session.
 """
 
 from __future__ import annotations
@@ -33,8 +41,8 @@ def _surface_par_objet(table_morceaux: str, filtre_objets: str) -> str:
         SELECT p.id AS parcelle_id, o.objet_id,
                sum(CASE WHEN ST_CoveredBy(p.geom, o.geom) THEN p.surface_geom_m2
                         ELSE ST_Area(ST_Intersection(p.geom, o.geom)) END) AS m2
-        FROM parcelle p JOIN {table_morceaux} o ON ST_Intersects(p.geom, o.geom)
-        WHERE p.code_insee = :insee {filtre_objets}
+        FROM _parcelles p JOIN {table_morceaux} o ON ST_Intersects(p.geom, o.geom)
+        WHERE true {filtre_objets}
         GROUP BY p.id, o.objet_id
     """
 
@@ -47,6 +55,16 @@ def calculer(conn: Connection, insee: str, job_id: int | None) -> dict[str, int]
     for table in ("parcelle_zone", "parcelle_batiment", "parcelle_contrainte"):
         x(f"DELETE FROM {table} WHERE parcelle_id IN (SELECT id FROM parcelle WHERE code_insee = :insee)")
 
+    x("""CREATE TEMP TABLE _parcelles ON COMMIT DROP AS
+         SELECT id, geom, surface_geom_m2 FROM parcelle WHERE code_insee = :insee""")
+    x("CREATE INDEX ON _parcelles USING gist (geom)")
+    x("CREATE INDEX ON _parcelles (id)")
+    x("ANALYZE _parcelles")
+    x("""CREATE TEMP TABLE _bati ON COMMIT DROP AS
+         SELECT id, origine, geom FROM batiment WHERE code_insee = :insee""")
+    x("CREATE INDEX ON _bati USING gist (geom)")
+    x("ANALYZE _bati")
+
     # --- zones d'urbanisme -------------------------------------------------------------------
     x("""CREATE TEMP TABLE _zones ON COMMIT DROP AS
          SELECT id AS objet_id, ST_Subdivide(geom, 256) AS geom FROM zone_urba WHERE code_insee = :insee""")
@@ -58,7 +76,7 @@ def calculer(conn: Connection, insee: str, job_id: int | None) -> dict[str, int]
                round((100 * s.m2 / p.surface_geom_m2)::numeric, 3),
                {ETAT_SQL.format(m2="s.m2", pct="100 * s.m2 / p.surface_geom_m2")}, :job
         FROM ({_surface_par_objet("_zones", "")}) s
-        JOIN parcelle p ON p.id = s.parcelle_id JOIN zone_urba z ON z.id = s.objet_id
+        JOIN _parcelles p ON p.id = s.parcelle_id JOIN zone_urba z ON z.id = s.objet_id
         WHERE p.surface_geom_m2 > 0
     """).rowcount
 
@@ -71,8 +89,8 @@ def calculer(conn: Connection, insee: str, job_id: int | None) -> dict[str, int]
           SELECT p.id AS pid, b.id AS bid, b.origine, p.surface_geom_m2 AS surf,
                  CASE WHEN ST_CoveredBy(b.geom, p.geom) THEN ST_Area(b.geom)
                       ELSE ST_Area(ST_Intersection(p.geom, b.geom)) END AS m2
-          FROM parcelle p JOIN batiment b ON b.code_insee = p.code_insee AND ST_Intersects(p.geom, b.geom)
-          WHERE p.code_insee = :insee AND p.surface_geom_m2 > 0
+          FROM _parcelles p JOIN _bati b ON ST_Intersects(p.geom, b.geom)
+          WHERE p.surface_geom_m2 > 0
         ) s
     """).rowcount
 
@@ -92,8 +110,8 @@ def calculer(conn: Connection, insee: str, job_id: int | None) -> dict[str, int]
         SELECT p.id AS parcelle_id, o.type_objet, o.objet_id,
                sum(CASE WHEN ST_CoveredBy(p.geom, o.geom) THEN p.surface_geom_m2
                         ELSE ST_Area(ST_Intersection(p.geom, o.geom)) END) AS m2
-        FROM parcelle p JOIN _contraintes o ON ST_Intersects(p.geom, o.geom)
-        WHERE p.code_insee = :insee AND p.surface_geom_m2 > 0
+        FROM _parcelles p JOIN _contraintes o ON ST_Intersects(p.geom, o.geom)
+        WHERE p.surface_geom_m2 > 0
         GROUP BY p.id, o.type_objet, o.objet_id
     """
     stats["parcelle_contrainte_surfacique"] = x(f"""
@@ -104,7 +122,7 @@ def calculer(conn: Connection, insee: str, job_id: int | None) -> dict[str, int]
                coalesce(r.niveau, ps.stypepsc),
                round(s.m2::numeric, 2), round((100 * s.m2 / p.surface_geom_m2)::numeric, 3),
                {ETAT_SQL.format(m2="s.m2", pct="100 * s.m2 / p.surface_geom_m2")}, :job
-        FROM ({surfaces}) s JOIN parcelle p ON p.id = s.parcelle_id
+        FROM ({surfaces}) s JOIN _parcelles p ON p.id = s.parcelle_id
         LEFT JOIN zone_risque r ON s.type_objet = 'zone_risque' AND r.id = s.objet_id
         LEFT JOIN servitude sv ON s.type_objet = 'servitude' AND sv.id = s.objet_id
         LEFT JOIN prescription ps ON s.type_objet = 'prescription' AND ps.id = s.objet_id
@@ -120,14 +138,13 @@ def calculer(conn: Connection, insee: str, job_id: int | None) -> dict[str, int]
                     WHEN ST_Length(ST_Intersection(p.geom, o.geom)) > :bruit_m2 THEN 'traverse'
                     ELSE 'contact' END,
                :job
-        FROM parcelle p JOIN (
+        FROM _parcelles p JOIN (
           SELECT 'servitude'::text AS type_objet, id, categorie, NULL::text AS niveau, geom, ST_Dimension(geom) AS dim
             FROM servitude WHERE code_insee = :insee AND ST_Dimension(geom) < 2
           UNION ALL
           SELECT 'prescription', id, 'prescription_' || typepsc, stypepsc, geom, ST_Dimension(geom)
             FROM prescription WHERE code_insee = :insee AND ST_Dimension(geom) < 2
         ) o ON ST_Intersects(p.geom, o.geom)
-        WHERE p.code_insee = :insee
         ON CONFLICT (parcelle_id, type_objet, objet_id) DO NOTHING
     """).rowcount
 

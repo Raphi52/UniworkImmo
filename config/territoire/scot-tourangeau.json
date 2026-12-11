@@ -1,0 +1,543 @@
+{
+  "nom": "scot-tourangeau",
+  "libelle": "SCoT de l'agglomération tourangelle — territoire de recette (dossier de transmission v1.0, page 2)",
+  "version": "2026-12-11",
+  "constitue_le": "2026-12-11T19:45:09+01:00",
+  "source": {
+    "api": "https://geo.api.gouv.fr",
+    "attribution": "API Découpage administratif (geo.api.gouv.fr) — INSEE, IGN Admin Express",
+    "licence": "Licence Ouverte 2.0 (Etalab)",
+    "requetes": [
+      "https://geo.api.gouv.fr/epcis?codeDepartement=37&fields=nom%2Ccode%2Cpopulation",
+      "https://geo.api.gouv.fr/epcis/243700754/communes?fields=nom%2Ccode%2CcodeEpci%2CcodeDepartement%2Cpopulation",
+      "https://geo.api.gouv.fr/epcis/200073161/communes?fields=nom%2Ccode%2CcodeEpci%2CcodeDepartement%2Cpopulation",
+      "https://geo.api.gouv.fr/epcis/200072650/communes?fields=nom%2Ccode%2CcodeEpci%2CcodeDepartement%2Cpopulation"
+    ]
+  },
+  "perimetre": {
+    "departement": "37",
+    "intercommunalites": [
+      {
+        "nom_dossier": "Tours Métropole Val de Loire",
+        "nom": "Tours Métropole Val de Loire",
+        "code_siren": "243700754",
+        "population": 301339,
+        "communes_annoncees": 22,
+        "communes_constatees": 22
+      },
+      {
+        "nom_dossier": "Touraine-Est Vallées",
+        "nom": "CC Touraine-Est Vallées",
+        "code_siren": "200073161",
+        "population": 41489,
+        "communes_annoncees": 10,
+        "communes_constatees": 10
+      },
+      {
+        "nom_dossier": "Touraine Vallée de l’Indre",
+        "nom": "CC Touraine Vallée de l'Indre",
+        "code_siren": "200072650",
+        "population": 55085,
+        "communes_annoncees": 22,
+        "communes_constatees": 22
+      }
+    ],
+    "total_annonce": 54,
+    "total_constate": 54,
+    "ecarts": []
+  },
+  "empreinte_codes": "62ff8471ab06da2adf6ad31256952f4c63218c16a1a5018145c1baa803b3dc8d",
+  "communes": [
+    {
+      "code_insee": "37006",
+      "nom": "Artannes-sur-Indre",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 2795
+    },
+    {
+      "code_insee": "37014",
+      "nom": "Azay-le-Rideau",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 3438
+    },
+    {
+      "code_insee": "37015",
+      "nom": "Azay-sur-Cher",
+      "code_epci": "200073161",
+      "epci": "CC Touraine-Est Vallées",
+      "population": 3243
+    },
+    {
+      "code_insee": "37018",
+      "nom": "Ballan-Miré",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 8477
+    },
+    {
+      "code_insee": "37025",
+      "nom": "Berthenay",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 707
+    },
+    {
+      "code_insee": "37038",
+      "nom": "Bréhémont",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 737
+    },
+    {
+      "code_insee": "37050",
+      "nom": "Chambray-lès-Tours",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 12720
+    },
+    {
+      "code_insee": "37052",
+      "nom": "Chançay",
+      "code_epci": "200073161",
+      "epci": "CC Touraine-Est Vallées",
+      "population": 1122
+    },
+    {
+      "code_insee": "37054",
+      "nom": "Chanceaux-sur-Choisille",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 3499
+    },
+    {
+      "code_insee": "37056",
+      "nom": "La Chapelle-aux-Naux",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 562
+    },
+    {
+      "code_insee": "37067",
+      "nom": "Cheillé",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 1907
+    },
+    {
+      "code_insee": "37099",
+      "nom": "Druye",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 1024
+    },
+    {
+      "code_insee": "37104",
+      "nom": "Esvres",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 6294
+    },
+    {
+      "code_insee": "37109",
+      "nom": "Fondettes",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 10954
+    },
+    {
+      "code_insee": "37122",
+      "nom": "Joué-lès-Tours",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 38423
+    },
+    {
+      "code_insee": "37124",
+      "nom": "Larçay",
+      "code_epci": "200073161",
+      "epci": "CC Touraine-Est Vallées",
+      "population": 2657
+    },
+    {
+      "code_insee": "37128",
+      "nom": "Lignières-de-Touraine",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 1318
+    },
+    {
+      "code_insee": "37139",
+      "nom": "Luynes",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 5062
+    },
+    {
+      "code_insee": "37151",
+      "nom": "La Membrolle-sur-Choisille",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 3290
+    },
+    {
+      "code_insee": "37152",
+      "nom": "Mettray",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 2070
+    },
+    {
+      "code_insee": "37153",
+      "nom": "Monnaie",
+      "code_epci": "200073161",
+      "epci": "CC Touraine-Est Vallées",
+      "population": 4833
+    },
+    {
+      "code_insee": "37154",
+      "nom": "Montbazon",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 4874
+    },
+    {
+      "code_insee": "37156",
+      "nom": "Montlouis-sur-Loire",
+      "code_epci": "200073161",
+      "epci": "CC Touraine-Est Vallées",
+      "population": 11335
+    },
+    {
+      "code_insee": "37159",
+      "nom": "Monts",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 8080
+    },
+    {
+      "code_insee": "37172",
+      "nom": "Notre-Dame-d'Oé",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 4515
+    },
+    {
+      "code_insee": "37179",
+      "nom": "Parçay-Meslay",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 2574
+    },
+    {
+      "code_insee": "37186",
+      "nom": "Pont-de-Ruan",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 1214
+    },
+    {
+      "code_insee": "37194",
+      "nom": "Reugny",
+      "code_epci": "200073161",
+      "epci": "CC Touraine-Est Vallées",
+      "population": 1759
+    },
+    {
+      "code_insee": "37195",
+      "nom": "La Riche",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 10487
+    },
+    {
+      "code_insee": "37197",
+      "nom": "Rigny-Ussé",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 512
+    },
+    {
+      "code_insee": "37200",
+      "nom": "Rivarennes",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 1000
+    },
+    {
+      "code_insee": "37203",
+      "nom": "Rochecorbon",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 3219
+    },
+    {
+      "code_insee": "37205",
+      "nom": "Saché",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 1403
+    },
+    {
+      "code_insee": "37208",
+      "nom": "Saint-Avertin",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 14999
+    },
+    {
+      "code_insee": "37211",
+      "nom": "Saint-Branchs",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 2637
+    },
+    {
+      "code_insee": "37212",
+      "nom": "Sainte-Catherine-de-Fierbois",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 732
+    },
+    {
+      "code_insee": "37214",
+      "nom": "Saint-Cyr-sur-Loire",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 17029
+    },
+    {
+      "code_insee": "37217",
+      "nom": "Saint-Étienne-de-Chigny",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 1579
+    },
+    {
+      "code_insee": "37219",
+      "nom": "Saint-Genouph",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 1019
+    },
+    {
+      "code_insee": "37233",
+      "nom": "Saint-Pierre-des-Corps",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 15898
+    },
+    {
+      "code_insee": "37243",
+      "nom": "Savonnières",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 3392
+    },
+    {
+      "code_insee": "37250",
+      "nom": "Sorigny",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 2938
+    },
+    {
+      "code_insee": "37257",
+      "nom": "Thilouze",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 1815
+    },
+    {
+      "code_insee": "37261",
+      "nom": "Tours",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 139259
+    },
+    {
+      "code_insee": "37263",
+      "nom": "Truyes",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 2442
+    },
+    {
+      "code_insee": "37264",
+      "nom": "Vallères",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 1345
+    },
+    {
+      "code_insee": "37266",
+      "nom": "Veigné",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 6865
+    },
+    {
+      "code_insee": "37267",
+      "nom": "Véretz",
+      "code_epci": "200073161",
+      "epci": "CC Touraine-Est Vallées",
+      "population": 4644
+    },
+    {
+      "code_insee": "37270",
+      "nom": "Vernou-sur-Brenne",
+      "code_epci": "200073161",
+      "epci": "CC Touraine-Est Vallées",
+      "population": 2870
+    },
+    {
+      "code_insee": "37271",
+      "nom": "Villaines-les-Rochers",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 1051
+    },
+    {
+      "code_insee": "37272",
+      "nom": "Villandry",
+      "code_epci": "243700754",
+      "epci": "Tours Métropole Val de Loire",
+      "population": 1143
+    },
+    {
+      "code_insee": "37273",
+      "nom": "La Ville-aux-Dames",
+      "code_epci": "200073161",
+      "epci": "CC Touraine-Est Vallées",
+      "population": 5606
+    },
+    {
+      "code_insee": "37278",
+      "nom": "Villeperdue",
+      "code_epci": "200072650",
+      "epci": "CC Touraine Vallée de l'Indre",
+      "population": 1126
+    },
+    {
+      "code_insee": "37281",
+      "nom": "Vouvray",
+      "code_epci": "200073161",
+      "epci": "CC Touraine-Est Vallées",
+      "population": 3420
+    }
+  ],
+  "paliers": [
+    {
+      "code": "P0",
+      "libelle": "Tours",
+      "nb_communes": 1,
+      "communes": [
+        "37261"
+      ]
+    },
+    {
+      "code": "P1",
+      "libelle": "Tours et cinq communes voisines",
+      "nb_communes": 6,
+      "communes": [
+        "37050",
+        "37109",
+        "37122",
+        "37208",
+        "37214",
+        "37261"
+      ]
+    },
+    {
+      "code": "P2",
+      "libelle": "Les communes de Tours Métropole Val de Loire",
+      "nb_communes": 22,
+      "communes": [
+        "37018",
+        "37025",
+        "37050",
+        "37054",
+        "37099",
+        "37109",
+        "37122",
+        "37139",
+        "37151",
+        "37152",
+        "37172",
+        "37179",
+        "37195",
+        "37203",
+        "37208",
+        "37214",
+        "37217",
+        "37219",
+        "37233",
+        "37243",
+        "37261",
+        "37272"
+      ]
+    },
+    {
+      "code": "P3",
+      "libelle": "Les communes du SCoT tourangeau",
+      "nb_communes": 54,
+      "communes": [
+        "37006",
+        "37014",
+        "37015",
+        "37018",
+        "37025",
+        "37038",
+        "37050",
+        "37052",
+        "37054",
+        "37056",
+        "37067",
+        "37099",
+        "37104",
+        "37109",
+        "37122",
+        "37124",
+        "37128",
+        "37139",
+        "37151",
+        "37152",
+        "37153",
+        "37154",
+        "37156",
+        "37159",
+        "37172",
+        "37179",
+        "37186",
+        "37194",
+        "37195",
+        "37197",
+        "37200",
+        "37203",
+        "37205",
+        "37208",
+        "37211",
+        "37212",
+        "37214",
+        "37217",
+        "37219",
+        "37233",
+        "37243",
+        "37250",
+        "37257",
+        "37261",
+        "37263",
+        "37264",
+        "37266",
+        "37267",
+        "37270",
+        "37271",
+        "37272",
+        "37273",
+        "37278",
+        "37281"
+      ]
+    }
+  ]
+}

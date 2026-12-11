@@ -10,11 +10,12 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
@@ -62,9 +63,15 @@ def _sha256(chemin: Path) -> tuple[str, int]:
 
 
 class Entrepot:
-    """Rangement des fichiers bruts et client HTTP avec reprises."""
+    """Rangement des fichiers bruts et client HTTP avec reprises.
 
-    def __init__(self, racine: Path, cache_heures: float = 0.0, client: httpx.Client | None = None):
+    Partagé par les communes d'un job, y compris quand elles sont importées en parallèle
+    (fils d'exécution) : ``memoiser`` sert une ressource commune (fichiers DVF départementaux,
+    zones d'un PLUi) une seule fois par job, sous verrou.
+    """
+
+    def __init__(self, racine: Path, cache_heures: float = 0.0, client: httpx.Client | None = None,
+                 attente: Callable[[float], None] = time.sleep):
         self.racine = racine
         self.dossier = racine / "brut"
         self.dossier.mkdir(parents=True, exist_ok=True)
@@ -74,9 +81,31 @@ class Entrepot:
             timeout=httpx.Timeout(180.0, connect=30.0),
             headers={"User-Agent": USER_AGENT},
         )
+        self.attente = attente  # pause entre deux reprises (remplaçable dans les tests)
         self._horodatage = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         # Résultats partagés pendant un job (ex. fichiers DVF départementaux lus une seule fois).
         self.memo: dict[str, Any] = {}
+        self._verrous: dict[str, threading.Lock] = {}
+        self._verrou = threading.Lock()
+
+    def memoiser(self, cle: str, fabrique: Callable[[], Any]) -> Any:
+        """Valeur partagée du job, calculée une seule fois même en parallèle.
+
+        Une source indisponible est mémorisée aussi : les communes suivantes du job reçoivent
+        la même erreur sans refaire les reprises (une panne coûte une fois, pas une fois par commune).
+        """
+        with self._verrou:
+            verrou = self._verrous.setdefault(cle, threading.Lock())
+        with verrou:
+            if cle not in self.memo:
+                try:
+                    self.memo[cle] = fabrique()
+                except SourceIndisponible as exc:
+                    self.memo[cle] = exc
+            valeur = self.memo[cle]
+        if isinstance(valeur, SourceIndisponible):
+            raise SourceIndisponible(str(valeur))
+        return valeur
 
     # -- cache -------------------------------------------------------------------------------
     def _cache(self, source: str, nom: str) -> FichierBrut | None:
@@ -120,7 +149,26 @@ class Entrepot:
                 return rep
             except (httpx.TransportError, httpx.HTTPStatusError) as exc:
                 derniere = exc
-                time.sleep(min(30, 2 * (2**essai)))
+                self.attente(min(30, 2 * (2**essai)))
+        raise SourceIndisponible(f"{url} : {derniere}")
+
+    def resoudre(self, url: str, essais: int = 4) -> str:
+        """URL finale après redirections (requête HEAD, rien n'est téléchargé), avec reprises.
+
+        Sert au rafraîchissement : « latest » du cadastre redirige vers le dossier daté du millésime.
+        """
+        derniere: Exception | None = None
+        for essai in range(essais):
+            try:
+                rep = self.client.head(url)
+                if rep.status_code == 429 or rep.status_code >= 500:
+                    raise httpx.HTTPStatusError(f"HTTP {rep.status_code}", request=rep.request, response=rep)
+                if rep.status_code >= 400:
+                    raise SourceIndisponible(f"{url} : HTTP {rep.status_code}")
+                return str(rep.url)
+            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+                derniere = exc
+                self.attente(min(30, 2 * (2**essai)))
         raise SourceIndisponible(f"{url} : {derniere}")
 
     def telecharger(self, source: str, url: str, nom: str, meta: dict[str, Any] | None = None) -> FichierBrut:
@@ -151,13 +199,18 @@ class Entrepot:
                 return self._finaliser(cible, url, {**(meta or {}), "url_finale": url_finale, "entetes": entetes})
             except (httpx.TransportError, httpx.HTTPStatusError) as exc:
                 derniere = exc
-                time.sleep(min(30, 2 * (2**essai)))
+                self.attente(min(30, 2 * (2**essai)))
         raise SourceIndisponible(f"{url} : {derniere}")
 
     def enregistrer_json(self, source: str, nom: str, contenu: Any, url: str, meta: dict[str, Any] | None = None) -> FichierBrut:
-        """Range une réponse assemblée (pages d'API) en JSON compressé."""
+        """Range une réponse assemblée (pages d'API) en JSON compressé.
+
+        Compression déterministe (date d'en-tête gzip à 0) : un contenu identique donne la même
+        empreinte d'un import à l'autre, ce qui permet au rafraîchissement de reconnaître une
+        couche inchangée.
+        """
         cible = self._cible(source, nom)
-        with gzip.open(cible, "wb") as f:
+        with cible.open("wb") as brut, gzip.GzipFile(filename="", mode="wb", fileobj=brut, mtime=0) as f:
             f.write(json.dumps(contenu, ensure_ascii=False).encode("utf-8"))
         return self._finaliser(cible, url, meta or {})
 

@@ -1,0 +1,20 @@
+{
+  "nom": "scot-tourangeau",
+  "libelle": "SCoT de l'agglomération tourangelle — territoire de recette (dossier de transmission v1.0, page 2)",
+  "commentaire": "Définition écrite d'après le dossier : intercommunalités et communes par leur NOM. Les codes (SIREN, INSEE) et les rattachements viennent de l'API Découpage administratif : python -m ingestion territoire construire.",
+  "departement": "37",
+  "intercommunalites": [
+    {"nom": "Tours Métropole Val de Loire", "communes_annoncees": 22},
+    {"nom": "Touraine-Est Vallées", "communes_annoncees": 10},
+    {"nom": "Touraine Vallée de l’Indre", "communes_annoncees": 22}
+  ],
+  "total_annonce": 54,
+  "paliers": [
+    {"code": "P0", "libelle": "Tours", "communes": ["Tours"]},
+    {"code": "P1", "libelle": "Tours et cinq communes voisines",
+     "communes": ["Tours", "Saint-Cyr-sur-Loire", "Saint-Avertin", "Joué-lès-Tours", "Chambray-lès-Tours", "Fondettes"]},
+    {"code": "P2", "libelle": "Les communes de Tours Métropole Val de Loire",
+     "intercommunalites": ["Tours Métropole Val de Loire"]},
+    {"code": "P3", "libelle": "Les communes du SCoT tourangeau", "intercommunalites": "toutes"}
+  ]
+}

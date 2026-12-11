@@ -28,6 +28,100 @@ def _md(entetes: list[str], lignes: list[list[Any]]) -> str:
     return "\n".join(sortie)
 
 
+COUCHES_VOLUME = ["commune", "parcelle", "batiment_cadastre", "batiment_bdtopo", "document_urbanisme", "zone_urba",
+                  "prescription", "servitude", "zone_inondable_tri", "zone_inondable_ppri", "azi", "mutation",
+                  "mutation_parcelle"]
+
+
+def generer_import(engine: Engine, job_id: int, noms: dict[str, str] | None = None) -> str:
+    """Bilan d'un import de plusieurs communes (palier), lu dans import_job : volumes par couche,
+    erreurs, durées d'import et de calcul, taille de la base. Rejouable à tout moment : rien
+    n'est relu dans les tables publiées, qui ont pu changer depuis."""
+    noms = noms or {}
+    with engine.connect() as c:
+        job = c.execute(text("SELECT id, commande, communes, debut, fin, etat, journal, compteurs FROM import_job "
+                             "WHERE id = :id"), {"id": job_id}).mappings().first()
+    if job is None:
+        return f"Import n° {job_id} introuvable."
+    comp = job["compteurs"] or {}
+    bilans: dict[str, dict] = comp.get("bilans") or {}
+    journal = job["journal"] or []
+    duree = (job["fin"] - job["debut"]).total_seconds() if job["fin"] else None
+    taille = comp.get("taille_base_octets")
+    sortie = [
+        f"Import n° {job['id']} — **{job['etat']}** — `{job['commande']}`",
+        "",
+        f"- {len(job['communes'])} communes, {comp.get('paralleles', 1)} à la fois ; début "
+        f"{job['debut']:%Y-%m-%d %H:%M:%S} ; durée totale **{duree:.0f} s**" if duree else "- en cours",
+        f"- Taille de la base à la fin : **{taille / 1e6:,.0f} Mo**".replace(",", " ") if taille else
+        "- Taille de la base : non mesurée",
+    ]
+
+    # Durées par commune : import (téléchargement + contrôles) et calcul (publication).
+    lignes, tot = [], {"import": 0.0, "remplacement": 0.0, "croisements": 0.0, "notes": 0.0}
+    for insee, b in bilans.items():
+        etapes = [e for e in journal if e.get("commune") == insee]
+        imp = sum(e.get("duree_s") or 0 for e in etapes if e.get("etape") != "publication")
+        d = (b.get("publication") or {}).get("durees_s") or {}
+        notes = (b.get("publication") or {}).get("notes") or {}
+        couches = b.get("couches") or {}
+        manques = [f"{k} {v['etat']}" for k, v in couches.items() if v.get("etat") not in ("validee", "inchangee")]
+        tot["import"] += imp
+        for k in ("remplacement", "croisements", "notes"):
+            tot[k] += d.get(k) or 0
+        lignes.append([insee, noms.get(insee, ""), b.get("etat"), couches.get("parcelle", {}).get("retenus"),
+                       notes.get("parcelles_notees"), round(imp, 1), d.get("remplacement"), d.get("croisements"),
+                       d.get("notes"), "; ".join(manques)])
+    sortie += ["", "Par commune (durées en secondes ; import = téléchargement et contrôles, calcul = croisements "
+               "et notes dans la transaction de publication) :", "",
+               _md(["INSEE", "commune", "état", "parcelles", "notées", "import", "remplacement", "croisements",
+                    "notes", "couches non validées"], lignes),
+               "", f"Durées cumulées (toutes communes) : import {tot['import']:.0f} s, remplacement "
+               f"{tot['remplacement']:.0f} s, croisements {tot['croisements']:.0f} s, notes {tot['notes']:.0f} s."]
+
+    # Volumes par couche, sommés sur les communes.
+    vol: dict[str, dict[str, Any]] = {}
+    for b in bilans.values():
+        for nom, cch in (b.get("couches") or {}).items():
+            v = vol.setdefault(nom, {"lus": 0, "retenus": 0, "reparees": 0, "rejets": 0, "etats": {}})
+            v["lus"] += cch.get("lus") or 0
+            v["retenus"] += cch.get("retenus") or 0
+            v["reparees"] += cch.get("geometries_reparees") or 0
+            v["rejets"] += sum((cch.get("rejets") or {}).values())
+            v["etats"][cch.get("etat")] = v["etats"].get(cch.get("etat"), 0) + 1
+    sortie += ["", "Volumes par couche (somme des communes) :", "",
+               _md(["couche", "lus", "retenus", "rejets", "géométries réparées", "communes par état"],
+                   [[n, vol[n]["lus"], vol[n]["retenus"], vol[n]["rejets"], vol[n]["reparees"],
+                     ", ".join(f"{k} {v}" for k, v in sorted(vol[n]["etats"].items()))]
+                    for n in COUCHES_VOLUME if n in vol])]
+
+    # Croisements et notes publiés.
+    crois: dict[str, int] = {}
+    inconnus: dict[str, int] = {}
+    notees = 0
+    for b in bilans.values():
+        pub = b.get("publication") or {}
+        for k, n in (pub.get("croisements") or {}).items():
+            crois[k] = crois.get(k, 0) + (n or 0)
+        notes = pub.get("notes") or {}
+        notees += notes.get("parcelles_notees") or 0
+        for k, n in (notes.get("composantes_inconnues") or {}).items():
+            inconnus[k] = inconnus.get(k, 0) + n
+    sortie += ["", f"Croisements écrits : " + ", ".join(f"{k} {v:,}".replace(",", " ") for k, v in crois.items()),
+               "", f"Parcelles notées : **{notees:,}**".replace(",", " ") + " ; critères INCONNUS (parcelles) : "
+               + (", ".join(f"{k} {v:,}".replace(",", " ") for k, v in sorted(inconnus.items())) or "aucun")]
+
+    # Erreurs : couches non validées (raison) et traces.
+    erreurs = [(insee, nom, cch.get("etat"), (cch.get("raison") or "")[:220])
+               for insee, b in bilans.items() for nom, cch in (b.get("couches") or {}).items()
+               if cch.get("etat") not in ("validee", "inchangee")]
+    traces = sum(len(b.get("erreurs") or []) for b in bilans.values())
+    sortie += ["", f"Erreurs : {len(erreurs)} couche(s) non validée(s), {traces} trace(s) d'exception."]
+    if erreurs:
+        sortie += ["", _md(["INSEE", "couche", "état", "raison"], [list(e) for e in erreurs])]
+    return "\n".join(sortie) + "\n"
+
+
 def generer(engine: Engine, insee: str, job_id: int | None = None) -> str:
     with engine.connect() as c:
         q = lambda sql, **p: c.execute(text(sql), {"insee": insee, **p}).all()  # noqa: E731

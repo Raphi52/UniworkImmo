@@ -78,7 +78,6 @@ def noter_commune(conn: Connection, insee: str, job_id: int | None, poids: JeuDe
     versions = versions_disponibles(conn, insee, en_cours or {})
     v = versions.get
     zonage_connu = v("zone_urba") is not None
-    rnu = bool(v("zone_urba") and v("zone_urba").compteurs.get("rnu"))
     bati_connu = v("batiment_cadastre") is not None or v("batiment_bdtopo") is not None
     tri = v("zone_inondable_tri")
     ppri = v("zone_inondable_ppri")
@@ -114,7 +113,7 @@ def noter_commune(conn: Connection, insee: str, job_id: int | None, poids: JeuDe
                 e = EntreeParcelle(
                     parcelle_id=l["id"], contenance_m2=l["contenance_m2"], surface_geom_m2=float(l["surface_geom_m2"]),
                     compacite=l["compacite"], zonage_connu=zonage_connu, zones=_intersections(l["zones"]),
-                    commune_rnu=rnu, bati_connu=bati_connu, bati=_intersections(l["bati"]),
+                    bati_connu=bati_connu, bati=_intersections(l["bati"]),
                     bati_emprise_m2=float(l["bati_emprise"] or 0), risque_connu=risque_connu,
                     risques=_intersections(l["risques"]), marche_connu=marche_connu,
                     ventes_fiables_proches=int(l["ventes"] or 0),

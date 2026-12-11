@@ -47,7 +47,6 @@ class EntreeParcelle:
     compacite: float | None
     zonage_connu: bool
     zones: list[Intersection] = field(default_factory=list)
-    commune_rnu: bool = False
     bati_connu: bool = False
     bati: list[Intersection] = field(default_factory=list)
     bati_emprise_m2: float = 0.0  # union des bâtiments en recouvrement (cadastre + BD TOPO)
@@ -80,13 +79,12 @@ def score_surface(su: float, p: dict[str, Any]) -> float:
 
 def surface_utile(e: EntreeParcelle, p: dict[str, Any]) -> Composante:
     recouvrements = [z for z in e.zones if z.etat == "recouvrement"]
+    # Commune sans document (RNU) : zonage non disponible -> INCONNU (constructibilité au cas par cas,
+    # jamais « aucune zone U ou AU »). Voir ingestion.sources.gpu.
     if not e.zonage_connu:
         return Composante("surface_utile", INCONNU, 0.0, None, "m²",
                           "zonage d'urbanisme non disponible pour la commune")
     if not recouvrements:
-        if e.commune_rnu:
-            return Composante("surface_utile", ABSENT, 0.0, 0.0, "m²",
-                              "commune au RNU : aucune zone U ou AU")
         return Composante("surface_utile", INCONNU, 0.0, None, "m²",
                           "parcelle hors de toute zone du document d'urbanisme chargé")
     su = round(sum(z.m2 for z in recouvrements if z.categorie in FAMILLES_CONSTRUCTIBLES), 1)

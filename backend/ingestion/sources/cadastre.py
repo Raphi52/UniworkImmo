@@ -15,9 +15,23 @@ LICENCE = "Licence Ouverte 2.0 (Etalab)"
 ATTRIBUTION = "Cadastre Etalab — DGFiP, plan cadastral informatisé (cadastre.data.gouv.fr)"
 
 
-def _millesime(brut: FichierBrut) -> str | None:
-    m = re.search(r"/(\d{4}-\d{2}-\d{2})/", brut.meta.get("url_finale", ""))
+def _millesime_url(url: str) -> str | None:
+    m = re.search(r"/(\d{4}-\d{2}-\d{2})/", url)
     return m.group(1) if m else None
+
+
+def _millesime(brut: FichierBrut) -> str | None:
+    return _millesime_url(brut.meta.get("url_finale", ""))
+
+
+def jeton(ctx: ContexteCommune) -> dict[str, str]:
+    """Millésime que donnerait un import, lu sans télécharger (redirection de « latest »)."""
+    url = URL.format(dep=ctx.departement, insee=ctx.insee, couche="parcelles")
+    finale = ctx.entrepot.resoudre(url)
+    millesime = _millesime_url(finale)
+    if millesime is None:
+        raise SourceIndisponible(f"{url} : millésime illisible dans la redirection {finale}")
+    return {c: millesime for c in COUCHES}
 
 
 def _lire(brut: FichierBrut) -> gpd.GeoDataFrame:

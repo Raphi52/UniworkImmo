@@ -24,6 +24,14 @@ SEUIL_BRUIT_PCT = 0.5
 # ou données d'une autre commune).
 MARGE_EMPRISE_M = 2_000.0
 
+# Garde-fou de volume (couches qui ne peuvent pas être vides : commune, parcelles, bâti, mutations) :
+# une nouvelle version qui retient moins de (100 - ce pourcentage) % des lignes de la version publiée
+# est refusée (fichier tronqué, réponse partielle) et la version précédente reste servie.
+CHUTE_VOLUME_MAX_PCT = 30.0
+
+# Communes importées en même temps (fils d'exécution) ; chaque commune garde sa transaction.
+PARALLELES_DEFAUT = 4
+
 # DVF : nombre d'années pleines ou partielles publiées à importer (les plus récentes).
 DVF_NB_ANNEES = 5
 # Natures de mutation retenues comme « vente » pour les prix de terrain.

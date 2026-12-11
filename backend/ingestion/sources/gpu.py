@@ -27,6 +27,10 @@ LICENCE = "Licence Ouverte 2.0 (Etalab)"
 ATTRIBUTION = "Géoportail de l'urbanisme (DGALN / IGN), via API Carto module GPU (IGN)"
 ATTRIBUTION_SUP = "Servitudes d'utilité publique — Géoportail de l'urbanisme, via API Carto module GPU (IGN)"
 PART_MINIMALE = 0.01  # part de la commune ou du document en commun pour retenir un document
+RAISON_RNU = ("commune au règlement national d'urbanisme (RNU) selon le Géoportail de l'urbanisme : aucun zonage "
+              "opposable, constructibilité appréciée au cas par cas — zonage INCONNU")
+RAISON_SANS_DOCUMENT = ("aucun document d'urbanisme en vigueur publié sur le Géoportail de l'urbanisme pour la "
+                        "commune — zonage INCONNU")
 
 
 def famille_zone(typezone: Any) -> str:
@@ -38,8 +42,15 @@ def famille_zone(typezone: Any) -> str:
     return "inconnu"
 
 
-def _recuperer(ctx: ContexteCommune, endpoint: str, params: dict[str, Any], nom: str):
-    """Toutes les pages d'un endpoint, rangées en un fichier brut unique."""
+def _recuperer(ctx: ContexteCommune, endpoint: str, params: dict[str, Any], nom: str, partage: bool = False):
+    """Toutes les pages d'un endpoint, rangées en un fichier brut unique.
+
+    ``partage`` : ressource commune à plusieurs communes (zones et prescriptions d'un PLUi, par
+    partition) — téléchargée une seule fois par job. Constaté le 11/12/2026 : le PLUi de
+    Touraine-Est Vallées (DU_200073161) couvre 10 communes du territoire.
+    """
+    if partage:
+        return ctx.entrepot.memoiser(f"gpu:{nom}", lambda: _recuperer(ctx, endpoint, params, nom))
     url = f"{BASE}/{endpoint}"
     cache = ctx.entrepot.cache_ou_none("gpu", nom)
     if cache:
@@ -110,7 +121,7 @@ def extraire(ctx: ContexteCommune) -> list[Lot | Indisponible]:
     return sortie
 
 
-def _extraire_urbanisme(ctx: ContexteCommune) -> list[Lot]:
+def _extraire_urbanisme(ctx: ContexteCommune) -> list[Lot | Indisponible]:
     brut_docs, docs = _documents(ctx)
     rnu = False
     if len(docs) == 0:
@@ -129,12 +140,21 @@ def _extraire_urbanisme(ctx: ContexteCommune) -> list[Lot]:
     millesime = max((str(t)[:10] for t in docs.get("gpu_timestamp", []) if t), default=None)
     compteurs = {"documents": [f"{r.partition} ({r.type_document}, {str(r.date_version)[:10]})"
                                for r in lot_docs.itertuples()], "rnu": rnu}
-    lots = [Lot("document_urbanisme", lot_docs, [brut_docs], f"{BASE}/document", LICENCE, ATTRIBUTION,
-                millesime, "EPSG:4326", compteurs=dict(compteurs))]
+    lots: list[Lot | Indisponible] = [
+        Lot("document_urbanisme", lot_docs, [brut_docs], f"{BASE}/document", LICENCE, ATTRIBUTION,
+            millesime, "EPSG:4326", compteurs=dict(compteurs))]
+    if len(lot_docs) == 0:
+        # Sans document (RNU : La Chapelle-aux-Naux et Rivarennes au 11/12/2026), aucun zonage
+        # n'existe : la constructibilité s'apprécie au cas par cas. Zonage et prescriptions sont
+        # INCONNUS (jamais « hors zone U » ni « sans prescription »).
+        raison = (RAISON_RNU if rnu else RAISON_SANS_DOCUMENT)
+        return lots + [Indisponible(c, raison, f"{BASE}/municipality?insee={ctx.insee}")
+                       for c in ("zone_urba", "prescription")]
 
     zones, prescriptions, bruts = [], [], [brut_docs]
     for doc in lot_docs.itertuples():
-        brut, f = _recuperer(ctx, "zone-urba", {"partition": doc.partition}, f"zone-urba-{doc.partition}.json.gz")
+        brut, f = _recuperer(ctx, "zone-urba", {"partition": doc.partition}, f"zone-urba-{doc.partition}.json.gz",
+                             partage=True)
         bruts.append(brut)
         g = _gdf(f)
         if len(g):
@@ -142,7 +162,7 @@ def _extraire_urbanisme(ctx: ContexteCommune) -> list[Lot]:
             zones.append(g)
         for nature in ("surf", "lin", "pct"):
             brut, f = _recuperer(ctx, f"prescription-{nature}", {"partition": doc.partition},
-                                 f"prescription-{nature}-{doc.partition}.json.gz")
+                                 f"prescription-{nature}-{doc.partition}.json.gz", partage=True)
             bruts.append(brut)
             g = _gdf(f)
             if len(g):
