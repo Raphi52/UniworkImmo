@@ -49,6 +49,7 @@ function LigneResultat({
   choisir,
   cocher,
   survoler,
+  survolee,
   suivi,
   nouvelle,
 }: {
@@ -56,6 +57,7 @@ function LigneResultat({
   rang: number;
   active: boolean;
   cochee: boolean;
+  survolee: boolean;
   choisir: () => void;
   cocher: () => void;
   survoler?: (id: string | null) => void;
@@ -73,6 +75,7 @@ function LigneResultat({
       className="ligne"
       role="option"
       aria-selected={active}
+      data-survolee={survolee ? "oui" : undefined}
       data-id={l.id}
       data-lon={l.lon}
       data-lat={l.lat}
@@ -168,6 +171,7 @@ export default function ListeResultats({
   allerPage,
   nouveaux,
   survoler,
+  survolee = null,
 }: {
   nouveaux?: Set<string>;
   reponse: ReponseRecherche;
@@ -177,6 +181,8 @@ export default function ListeResultats({
   cocher: (id: string) => void;
   /** Ligne sous la souris (son identifiant), null quand la souris la quitte : la carte met sa parcelle en évidence. */
   survoler?: (id: string | null) => void;
+  /** Parcelle survolée sur la carte : sa ligne, si elle est sur cette page, est mise en évidence. */
+  survolee?: string | null;
   page: number;
   allerPage: (p: number) => void;
 }) {
@@ -191,6 +197,7 @@ export default function ListeResultats({
             rang={debut + i + 1}
             active={l.id === activeId}
             cochee={cochees.has(l.id)}
+            survolee={l.id === survolee}
             choisir={() => choisir(l)}
             cocher={() => cocher(l.id)}
             survoler={survoler}

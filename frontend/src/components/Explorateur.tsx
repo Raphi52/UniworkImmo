@@ -85,6 +85,7 @@ export default function Explorateur() {
   const [cocheesDemandees, setCocheesDemandees] = useState({ cle: "", ids: AUCUNE });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [ligneSurvolee, setLigneSurvolee] = useState<string | null>(null); // mise en évidence sur la carte
+  const [parcelleSurvolee, setParcelleSurvolee] = useState<string | null>(null); // souris sur la carte : ligne mise en évidence
   const [ficheId, setFicheId] = useState<string | null>(null);
   const [centrage, setCentrage] = useState<Centrage | null>(null);
   const [suivis, setSuivis] = useState<SuiviCarte[]>([]);
@@ -281,6 +282,7 @@ export default function Explorateur() {
           allerPage={allerPage}
           nouveaux={ouverte?.nouveaux}
           survoler={setLigneSurvolee}
+          survolee={parcelleSurvolee}
         />
       </div>
     );
@@ -366,6 +368,7 @@ export default function Explorateur() {
             chargement={chargementPoints && cleCorps !== ""}
             surClic={cliquerCarte}
             survolListe={ligneSurvolee}
+            surSurvol={setParcelleSurvolee}
             suivis={suivisCarte}
           />
           {ficheId && <Fiche id={ficheId} poids={poidsActifs} fermer={fermerFiche} suiviChange={suiviChange} />}

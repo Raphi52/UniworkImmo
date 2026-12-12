@@ -70,6 +70,7 @@ const TRACES = {
   aVerifier: <path d="M9 3.5h6v3H9zM7 5H5v15.5h14V5h-2M8.5 13.5l2.5 2.5 4.5-5" />,
   servitudes: <path d="M12 3 5 6v5.5c0 4.5 3 7.7 7 9.5 4-1.8 7-5 7-9.5V6z" />,
   provenance: <path d="M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3zM5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" />,
+  fleche: <path d="M5 12h14M13 6l6 6-6 6" />, // vers la droite : la flèche de la carte la tourne vers la parcelle
 } satisfies Record<string, React.ReactNode>;
 
 export type NomIcone = keyof typeof TRACES;

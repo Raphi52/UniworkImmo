@@ -60,10 +60,10 @@ function sousLaSouris(fs: maplibregl.MapGeoJSONFeature[]): [string | null, Rond 
  * Mise en évidence d'une parcelle survolée, sur la carte ou dans la liste : état « survol » des tuiles (zoom 14 et
  * plus) et, s'il y en a un, son rond redessiné, agrandi et cerclé de noir, au-dessus des autres (source « survol »
  * d'un seul point : un état posé sur la couche des points le laisserait sous ses voisins). `id` null = plus rien de
- * survolé. Ne fait rien si la parcelle n'a pas changé. L'identifiant est recopié dans data-survol (tests).
+ * survolé. Ne fait rien si la parcelle n'a pas changé (rend false). L'identifiant est recopié dans data-survol (tests).
  */
-function survoler(m: maplibregl.Map, etat: { current: string | null }, el: HTMLElement | null, id: string | null, rond: Rond | null) {
-  if (id === etat.current) return;
+function survoler(m: maplibregl.Map, etat: { current: string | null }, el: HTMLElement | null, id: string | null, rond: Rond | null): boolean {
+  if (id === etat.current) return false;
   if (etat.current) m.setFeatureState({ ...COUCHE, id: etat.current }, { survol: false });
   etat.current = id;
   if (id) m.setFeatureState({ ...COUCHE, id }, { survol: true });
@@ -76,6 +76,38 @@ function survoler(m: maplibregl.Map, etat: { current: string | null }, el: HTMLE
       : VIDE,
   );
   el?.setAttribute("data-survol", id ?? "");
+  return true;
+}
+
+const MARGE_FLECHE = 26; // px entre le bord de la partie libre et le centre de la flèche
+
+/**
+ * Flèche vers une parcelle hors de la partie visible de la carte (hors de l'écran ou sous un panneau flottant, voir
+ * appliquerMarges) : posée au bord de la partie libre, sur la droite qui va du centre de cette partie à la parcelle,
+ * et tournée vers elle (angle en degrés, 0 = vers la droite). null quand la parcelle est visible.
+ */
+function flecheVers(m: maplibregl.Map, lon: number, lat: number): { x: number; y: number; angle: number } | null {
+  const { x, y } = m.project([lon, lat]);
+  const { left = 0, right = 0, top = 0, bottom = 0 } = m.getPadding();
+  const { clientWidth, clientHeight } = m.getContainer();
+  const [gauche, droite, haut, bas] = [left, clientWidth - right, top, clientHeight - bottom];
+  if (x >= gauche && x <= droite && y >= haut && y <= bas) return null;
+  const [g, d, h, b] = [gauche + MARGE_FLECHE, droite - MARGE_FLECHE, haut + MARGE_FLECHE, bas - MARGE_FLECHE];
+  const [cx, cy] = [(g + d) / 2, (h + b) / 2];
+  const [dx, dy] = [x - cx, y - cy];
+  // Fraction du trajet centre → parcelle où il sort du rectangle des flèches (bord vertical ou horizontal, le premier atteint).
+  const k = Math.min(dx ? ((dx > 0 ? d : g) - cx) / dx : Infinity, dy ? ((dy > 0 ? b : h) - cy) / dy : Infinity);
+  return { x: cx + k * dx, y: cy + k * dy, angle: (Math.atan2(dy, dx) * 180) / Math.PI };
+}
+
+/** Place (ou cache, `f` null) la flèche dessinée en HTML au-dessus de la carte. */
+function placerFleche(el: HTMLElement | null, f: ReturnType<typeof flecheVers>) {
+  if (!el) return;
+  el.hidden = !f;
+  if (!f) return;
+  el.style.left = `${f.x}px`;
+  el.style.top = `${f.y}px`;
+  el.style.transform = `translate(-50%, -50%) rotate(${f.angle}deg)`;
 }
 
 /**
@@ -283,6 +315,7 @@ export default function Carte({
   chargement,
   surClic,
   survolListe = null,
+  surSurvol,
   suivis = [],
   position = null,
   compacte = false,
@@ -297,8 +330,13 @@ export default function Carte({
   centrage: Centrage | null;
   chargement: boolean;
   surClic: (id: string) => void;
-  /** Parcelle de la ligne survolée dans la liste : mise en évidence comme sous la souris. */
+  /**
+   * Parcelle de la ligne survolée dans la liste : mise en évidence comme sous la souris, avec une flèche au bord de la
+   * carte quand elle est hors de la partie visible.
+   */
   survolListe?: string | null;
+  /** Parcelle survolée par la souris sur la carte (null quand plus rien) : la liste met sa ligne en évidence. */
+  surSurvol?: (id: string | null) => void;
   /** Parcelles suivies par l'utilisateur (signe par statut). */
   suivis?: SuiviCarte[];
   /** Position de l'utilisateur [lon, lat] (vue « autour de moi »). */
@@ -315,10 +353,14 @@ export default function Carte({
   const surClicRef = useRef(surClic);
   const selectionPrecedente = useRef<string | null>(null);
   const survol = useRef<string | null>(null);
+  const parLaListe = useRef(false); // la mise en évidence en cours vient d'une ligne de la liste
+  const surSurvolRef = useRef(surSurvol);
+  const fleche = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     surClicRef.current = surClic;
-  }, [surClic]);
+    surSurvolRef.current = surSurvol;
+  }, [surClic, surSurvol]);
 
   useEffect(() => {
     if (!conteneur.current) return;
@@ -362,12 +404,18 @@ export default function Carte({
       const id = f?.properties?.id;
       if (typeof id === "string") surClicRef.current(id);
     });
+    // Survol à la souris sur la carte : mis en évidence ici, et signalé à la liste à chaque changement de parcelle.
+    const survolerALaSouris = (id: string | null, rond: Rond | null) => {
+      if (!survoler(m, survol, conteneur.current, id, rond)) return;
+      parLaListe.current = false;
+      surSurvolRef.current?.(id);
+    };
     m.on("mousemove", (e) => {
       const sous = m.queryRenderedFeatures(e.point, { layers: couches.filter((c) => m.getLayer(c)) });
       m.getCanvas().style.cursor = sous.length > 0 ? "pointer" : "";
-      survoler(m, survol, conteneur.current, ...sousLaSouris(sous));
+      survolerALaSouris(...sousLaSouris(sous));
     });
-    m.on("mouseout", () => survoler(m, survol, conteneur.current, null, null));
+    m.on("mouseout", () => survolerALaSouris(null, null));
     carte.current = m;
     return () => {
       m.remove();
@@ -380,8 +428,10 @@ export default function Carte({
   useEffect(() => {
     const m = carte.current;
     if (!m || !prete) return;
-    // Nouveau résultat : le survol repart de zéro (le rond survolé peut en être sorti) ; la souris le repose au mouvement suivant.
-    survoler(m, survol, conteneur.current, null, null);
+    // Nouveau résultat : le survol repart de zéro (le rond survolé peut en être sorti), la liste aussi ; la souris le
+    // repose au mouvement suivant, la ligne survolée à l'effet suivant.
+    if (survoler(m, survol, conteneur.current, null, null)) surSurvolRef.current?.(null);
+    parLaListe.current = false;
     m.removeFeatureState(COUCHE);
     const liste = points ?? [];
     for (const [id, note] of liste) m.setFeatureState({ ...COUCHE, id }, { r: true, note });
@@ -398,13 +448,25 @@ export default function Carte({
   }, [points, prete]);
 
   // Ligne survolée dans la liste : même mise en évidence que sous la souris (après l'effet du résultat, qui la remet à
-  // zéro). Le rond seulement sous le zoom des contours, là où les ronds sont dessinés ; au-delà, la parcelle seule.
+  // zéro) ; parcelle hors de la partie visible, une flèche au bord de la carte la montre, et suit la carte qui bouge.
+  // Le rond seulement sous le zoom des contours, là où les ronds sont dessinés ; au-delà, la parcelle seule.
   useEffect(() => {
     const m = carte.current;
     if (!m || !prete) return;
     const p = survolListe ? points?.find((x) => x[0] === survolListe) : undefined;
+    placerFleche(fleche.current, null);
+    // Plus de ligne survolée : ne défaire que ce que la liste avait posé, pas le survol de la souris sur la carte.
+    if (!p && !parLaListe.current) return;
     const rond = p && m.getZoom() < ZOOM_TUILES ? { coordonnees: [p[2], p[3]] as [number, number], note: p[1] } : null;
     survoler(m, survol, conteneur.current, p ? p[0] : null, rond);
+    parLaListe.current = p != null;
+    if (!p) return;
+    const suivre = () => placerFleche(fleche.current, flecheVers(m, p[2], p[3]));
+    suivre();
+    m.on("move", suivre);
+    return () => {
+      m.off("move", suivre);
+    };
   }, [survolListe, points, prete]);
 
   // Même échelle pour les contours colorés (tuiles) et les points du résultat.
@@ -484,6 +546,10 @@ export default function Carte({
   return (
     <div className="carte-cadre" data-compacte={compacte ? "oui" : "non"}>
       <div ref={conteneur} className="carte" data-testid="carte" aria-label="Carte des parcelles" role="region" />
+      {/* Flèche vers la parcelle d'une ligne survolée hors de la vue : placée et montrée par placerFleche. */}
+      <div ref={fleche} className="fleche-survol" data-testid="fleche-survol" hidden>
+        <Icone nom="fleche" />
+      </div>
       {chargement && (
         <div className="chargement-carte" role="status">
           Chargement des parcelles…
