@@ -68,6 +68,11 @@ export default function EnTete({ moi, children }: { moi: Moi | null; children?: 
           contenu={() => (
             <div role="menu">
               <div className="titre-menu">Connecté · {moi?.role === "admin" ? "administrateur" : "utilisateur"}</div>
+              {moi?.role === "admin" && (
+                <Link role="menuitem" href="/admin" className="lien-menu" aria-current={chemin.startsWith("/admin") ? "page" : undefined}>
+                  Tableau de bord
+                </Link>
+              )}
               <hr />
               {/* Le menu reste ouvert après un choix : on compare les thèmes d'un clic à l'autre. */}
               <div className="titre-menu" id="titre-themes">Thème</div>

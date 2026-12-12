@@ -2,7 +2,11 @@ import { defineConfig } from "@playwright/test";
 
 // Parcours de bout en bout sur la vraie base locale (Tours importée par les lots 1 et 4).
 // Prérequis : « .\scripts\env.ps1 start ». L'API (port 8000) et l'interface compilée (port 3000) sont lancées ici
-// si elles ne tournent pas déjà.
+// si elles ne tournent pas déjà. UNIWORK_E2E_API_PORT et UNIWORK_E2E_PORT : une API et une interface à part (copie de
+// travail, base privée de son .env), sans réutiliser celles déjà ouvertes sur le poste.
+const PORT_API = process.env.UNIWORK_E2E_API_PORT ?? "8000";
+const PORT = process.env.UNIWORK_E2E_PORT ?? "3000";
+
 export default defineConfig({
   testDir: "e2e",
   timeout: 120_000,
@@ -13,7 +17,7 @@ export default defineConfig({
   reporter: [["list"]],
   globalSetup: "./e2e/compte.ts",
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL: `http://127.0.0.1:${PORT}`,
     viewport: { width: 1600, height: 960 },
     deviceScaleFactor: 1,
     locale: "fr-FR",
@@ -37,19 +41,24 @@ export default defineConfig({
     { name: "final", testMatch: /final\.spec\.ts/ },
     // Survol de la carte : rond et parcelle mis en évidence (carte, liste, clavier), infobulle, flèches au bord.
     { name: "survol", testMatch: /survol\.spec\.ts/ },
+    // Tableau de bord des usages (/admin) sur la démonstration (python -m app demo) ; captures en Blanc et Noir.
+    { name: "admin", testMatch: /admin\.spec\.ts/ },
     // Thèmes de couleur du menu du compte : Blanc, Noir, Bleu, Vert, Violet ; une capture par thème.
     { name: "themes", testMatch: /themes\.spec\.ts/ },
   ],
   webServer: [
     {
       command: "node e2e/serveur-api.mjs",
-      url: "http://127.0.0.1:8000/health",
+      url: `http://127.0.0.1:${PORT_API}/health`,
+      env: { UNIWORK_API_PORT: PORT_API },
       reuseExistingServer: true,
       timeout: 120_000,
     },
     {
-      command: "npm run build && npm run start",
-      url: "http://127.0.0.1:3000/connexion",
+      command: `npm run build && node scripts/next-prod.mjs start --hostname 127.0.0.1 --port ${PORT}`,
+      url: `http://127.0.0.1:${PORT}/connexion`,
+      // Relais /api de Next vers l'API de ce port (sinon UNIWORK_API_URL ou le poste, next.config.ts).
+      env: process.env.UNIWORK_E2E_API_PORT ? { UNIWORK_API_URL: `http://127.0.0.1:${PORT_API}` } : {},
       reuseExistingServer: true,
       timeout: 300_000,
     },
