@@ -65,12 +65,11 @@ def pour_carte(conn: Connection, compte_id: int, statuts: list[str] | None = Non
     lignes = conn.execute(text(f"""
         SELECT s.parcelle_id, s.statut, s.note_libre, s.cree_le, s.modifie_le,
                co.nom AS commune, p.section, p.numero, pn.note::float8 AS note,
-               ST_X(pt.c) AS lon, ST_Y(pt.c) AS lat
+               p.lon, p.lat
         FROM app.suivi s
         LEFT JOIN parcelle p ON p.id = s.parcelle_id
         LEFT JOIN commune co ON co.code_insee = p.code_insee
         LEFT JOIN parcelle_note pn ON pn.parcelle_id = p.id AND pn.poids_version = :pv
-        LEFT JOIN LATERAL (SELECT ST_Transform(ST_PointOnSurface(p.geom), 4326) AS c) pt ON p.id IS NOT NULL
         WHERE s.compte_id = :c {filtre}
         ORDER BY s.modifie_le DESC, s.parcelle_id
         LIMIT :max"""), params)

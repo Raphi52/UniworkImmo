@@ -180,10 +180,45 @@ def autres_charges() -> str:
             "elle ne sert aucune requête de la mesure")
 
 
+# Programmes de la mesure elle-même (base, API et client Python, PowerShell d'env.ps1) : pas une charge « à côté ».
+PROGRAMMES_DE_LA_MESURE = {"postgres", "python", "powershell", "idle", "system"}
+
+
+def cpu_par_programme() -> dict[str, float]:
+    """Temps processeur cumulé (s) de chaque programme du poste, par nom (Windows : Get-Process). Vide ailleurs."""
+    if os.name != "nt":
+        return {}
+    ps = ("Get-Process | Where-Object { $_.CPU } | Group-Object Name | ForEach-Object { [pscustomobject]@{ "
+          "n = $_.Name; s = ($_.Group | Measure-Object CPU -Sum).Sum } } | ConvertTo-Json -Compress")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=60)
+        return {d["n"]: float(d["s"]) for d in json.loads(r.stdout or "[]")}
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return {}
+
+
+def charge_a_cote(avant: dict[str, float], apres: dict[str, float], duree_s: float) -> str:
+    """Les autres programmes qui ont occupé le processeur pendant la mesure, en cœurs moyens (lot 9 : un jeu
+    occupait 5 à 8 cœurs pendant la recette et doublait les temps de requêtes que rien n'avait changées)."""
+    if not avant or not apres or duree_s <= 0:
+        return "non mesurée (Get-Process illisible)"
+    coeurs = {n: (s - avant.get(n, 0.0)) / duree_s for n, s in apres.items()
+              if n.lower() not in PROGRAMMES_DE_LA_MESURE}
+    gros = sorted(((c, n) for n, c in coeurs.items() if c >= 0.25), reverse=True)[:4]
+    if not gros:
+        return "aucun autre programme au-delà d'un quart de cœur pendant la mesure"
+    total = sum(c for c in coeurs.values() if c > 0)
+    return (f"{fr(total, 1)} cœurs occupés en moyenne par d'autres programmes pendant la mesure ("
+            + ", ".join(f"{n} {fr(c, 1)}" for c, n in gros) + ") : les temps mesurés en sont allongés")
+
+
 def env_ps1(action: str) -> None:
+    # PowerShell écrit dans la page de code de la console, pas en UTF-8 : sans errors="replace", un accent de sa
+    # sortie faisait planter le fil de lecture (UnicodeDecodeError dans le journal de chaque mesure).
     r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                         str(RACINE_DEPOT / "scripts" / "env.ps1"), action], capture_output=True, text=True,
-                       cwd=RACINE_DEPOT, timeout=300)
+                       encoding="utf-8", errors="replace", cwd=RACINE_DEPOT, timeout=300)
     if r.returncode != 0:
         raise SystemExit(f"env.ps1 {action} : code {r.returncode}\n{r.stdout}\n{r.stderr}")
 
@@ -323,6 +358,7 @@ def rapport(debut: datetime, infos: dict, requetes: list[Requete], froid: list[M
              + f" — redémarrage {fr(durees.get('redemarrage_s', 0), 1)} s"],
             ["à chaud", f"{args.passes_chaudes} passes de plus, sans redémarrage"],
             ["à côté", infos["autres_charges"]],
+            ["processeur à côté", infos.get("charge_cpu", "non mesurée")],
             ["limite", "le cache disque de Windows n'est PAS vidé (droits administrateur requis) : après un "
                        "redémarrage du poste, la première minute peut être plus lente que la passe « à froid » ici"],
         ]),
@@ -410,6 +446,7 @@ def main(argv: list[str] | None = None) -> int:
         if sante.get("statut") != "ok":
             raise SystemExit(f"/health n'est pas « ok » : {sante}")
         infos["sante"] = f"/health « {sante['statut']} », migration {sante.get('migration')}"
+        cpu_avant, t_cpu = cpu_par_programme(), time.monotonic()
         print("[perf] passe à froid…", flush=True)
         froid, durees["froid_s"] = passe(base, ident, requetes, 0)
         print(f"[perf] froid : p95 {ms(p95([m.duree_s for m in froid]))}", flush=True)
@@ -419,6 +456,8 @@ def main(argv: list[str] | None = None) -> int:
             chaud += mesures
             durees["chaud_s"].append(d)
             print(f"[perf] chaud {n} : p95 {ms(p95([m.duree_s for m in mesures]))}", flush=True)
+        infos["charge_cpu"] = charge_a_cote(cpu_avant, cpu_par_programme(), time.monotonic() - t_cpu)
+        print(f"[perf] processeur à côté : {infos['charge_cpu']}", flush=True)
     finally:
         api.terminate()
         try:

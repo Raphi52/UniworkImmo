@@ -76,6 +76,13 @@ a { color: inherit; text-underline-offset: 2px; }
 .segment button { border: 0; background: transparent; border-radius: 999px; padding: 0 10px; font-size: 13px; cursor: pointer; color: var(--texte-2); }
 .segment button[aria-pressed="true"] { background: var(--texte); color: #fff; }
 .barre-droite { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none; }
+/* Dernier geste de la bande (« Effacer » ou « Scénario de référence ») : épinglé au bord droit de la bande qui
+   défile, entier et cliquable quelle que soit la longueur des pastilles (lot 9 : rogné en « Ef » par « Poids
+   personnalisés » à 1 600 px, caché à 1 440 px). La bande de fond à sa gauche sépare la pastille qui passe dessous. */
+@media (min-width: 761px) {
+  .pastilles .fin-pastilles { position: sticky; right: 0; flex: none; background: var(--surface); box-shadow: -8px 0 0 var(--surface); }
+  .pastilles .fin-pastilles:hover { background: var(--surface-2); }
+}
 .lien-barre { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 6px; text-decoration: none; color: var(--texte-2); font-size: 13px; }
 .lien-barre:hover, .lien-barre[aria-current="page"] { color: var(--texte); background: var(--surface-2); }
 

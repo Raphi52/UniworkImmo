@@ -9,7 +9,7 @@ import shapely
 
 from recette.couverture import _critere, statut_cellule
 from recette.exactitude import STRATES, etat_intersection, intersections, tolere
-from recette.perf import p95, tuile
+from recette.perf import charge_a_cote, p95, tuile
 from recette.rapport_tests import Suite, analyser
 
 
@@ -71,3 +71,13 @@ def test_bilans_pytest_et_playwright():
     analyser(e, "  1) [mobile] › e2e\\mobile.spec.ts:15:1 › 390 px\n\n  1 failed\n  31 passed (4.2m)\n")
     assert e.compte == {"passed": 31, "failed": 1}
     assert e.echecs == ["[mobile] › e2e\\mobile.spec.ts:15:1 › 390 px"]
+
+
+def test_charge_a_cote_en_coeurs_sans_les_programmes_de_la_mesure():
+    avant = {"jeu": 100.0, "postgres": 10.0, "python": 5.0, "navigateur": 50.0}
+    apres = {"jeu": 160.0, "postgres": 90.0, "python": 60.0, "navigateur": 51.0, "nouveau": 25.0}
+    texte = charge_a_cote(avant, apres, 10.0)
+    assert texte.startswith("8,6 cœurs occupés")  # jeu 6 + nouveau 2,5 + navigateur 0,1 ; base et API exclues
+    assert "jeu 6,0, nouveau 2,5)" in texte and "navigateur" not in texte  # sous un quart de cœur : pas nommé
+    assert charge_a_cote(avant, {**avant, "postgres": 99.0}, 10.0).startswith("aucun autre programme")
+    assert charge_a_cote({}, apres, 10.0).startswith("non mesurée")

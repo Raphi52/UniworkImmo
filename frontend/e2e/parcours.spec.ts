@@ -153,3 +153,42 @@ test("aucun résultat et donnée inconnue sont affichés comme tels", async ({ p
   await expect(page.locator(".ligne").first().locator(".inconnu")).toContainText("zonage INCONNU");
   await expect(page.locator(".avertissement").first()).toContainText("INCONNUES");
 });
+
+// Lot 9 : avec la pastille « Poids personnalisés », « Effacer » était rogné en « Ef » au bout de la bande des
+// pastilles, qui défile (captures 08 et 20). Boîte mesurée SANS faire défiler la bande : un clic de Playwright
+// la ferait défiler jusqu'au bouton et passerait même quand l'utilisateur ne le voit pas.
+for (const largeur of [1440, 1600]) {
+  test(`« Effacer » reste entier et cliquable avec des poids personnalisés, à ${largeur} px`, async ({ page }) => {
+    await page.setViewportSize({ width: largeur, height: 960 });
+    await seConnecter(page);
+    await attendreListe(page);
+    await saisirScenarioReference(page);
+    await attendreListe(page);
+    const d = await ouvrirPastille(page, "Poids");
+    const curseur = d.getByLabel("Forme compacte");
+    await curseur.focus();
+    for (let i = 0; i < 3; i++) await curseur.press("PageUp");
+    await expect(page.getByTestId("version-donnees")).toContainText("poids personnalise-");
+    await page.keyboard.press("Escape");
+    await expect(d).toHaveCount(0);
+
+    const bande = page.getByRole("toolbar", { name: "Filtres" });
+    await expect(bande.getByRole("button", { name: /^Poids/ })).toContainText("personnalisés");
+    const effacer = bande.getByRole("button", { name: "Effacer", exact: true });
+    await expect(effacer).toHaveText("Effacer");
+    const b = (await effacer.boundingBox())!;
+    const v = (await bande.boundingBox())!;
+    expect(b.x, "bord gauche dans la bande visible").toBeGreaterThanOrEqual(v.x);
+    expect(b.x + b.width, "bord droit dans la bande visible").toBeLessThanOrEqual(v.x + v.width + 0.5);
+    expect(b.x + b.width, "bord droit dans la fenêtre").toBeLessThanOrEqual(largeur);
+    expect(await effacer.evaluate((e) => e.scrollWidth <= e.clientWidth), "texte non rogné").toBe(true);
+    const touche = await effacer.evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return [r.left + 2, r.left + r.width / 2, r.right - 2].every((x) => e.contains(document.elementFromPoint(x, r.top + r.height / 2)));
+    });
+    expect(touche, "le bouton est sous le pointeur sur toute sa largeur").toBe(true);
+
+    await effacer.click();
+    await expect(bande.getByRole("button", { name: "Scénario de référence" })).toBeVisible();
+  });
+}

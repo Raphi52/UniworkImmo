@@ -116,11 +116,15 @@ def rechercher(demande: Recherche, u: Connecte, conn: Conn) -> ReponseRecherche:
         "le rang (donc la page) d'une parcelle cliquée sur la carte."),
     responses={**REPONSES_AUTH, **REPONSE_422},
 )
-def points_resultat(filtres: Filtres, u: Connecte, conn: Conn) -> ReponsePoints:
+def points_resultat(filtres: Filtres, u: Connecte, conn: Conn) -> Response:
     ctx = _contexte(conn, filtres)
     poids = poids_effectifs(filtres.poids)
-    total, lignes = points(conn, construire(filtres, ctx, poids, compte_id=u.id), POINTS_MAX)
-    return ReponsePoints(total=total, limite=POINTS_MAX, tri=TRI, poids=poids_sortie(poids), points=lignes)
+    total, tableau = points(conn, construire(filtres, ctx, poids, compte_id=u.id), POINTS_MAX)
+    # Le tableau des points arrive en JSON de PostgreSQL (jusqu'à 50 000 lignes) : il est posé tel quel dans la
+    # réponse, l'en-tête seul passe par le modèle. Même forme que ReponsePoints (tests/api/test_poids.py).
+    entete = ReponsePoints(total=total, limite=POINTS_MAX, tri=TRI, poids=poids_sortie(poids), points=[])
+    corps = entete.model_dump_json(exclude={"points"})
+    return Response(corps[:-1] + ',"points":' + tableau + "}", media_type="application/json")
 
 
 @routeur.get(

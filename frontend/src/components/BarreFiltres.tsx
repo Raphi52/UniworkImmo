@@ -444,13 +444,13 @@ export default function BarreFiltres({
       />
       <span className="separateur" aria-hidden="true" />
       {nbFiltresActifs(etat) > 0 ? (
-        <button type="button" className="bouton bouton-discret" title="Effacer les filtres (les communes restent choisies)" onClick={() => appliquer(filtresVides(etat.communes))}>
+        <button type="button" className="bouton bouton-discret fin-pastilles" title="Effacer les filtres (les communes restent choisies)" onClick={() => appliquer(filtresVides(etat.communes))}>
           Effacer
         </button>
       ) : (
         <button
           type="button"
-          className="bouton bouton-discret"
+          className="bouton bouton-discret fin-pastilles"
           title="500 à 5 000 m², zone U ou AU à 100 %, sans bâti identifié, hors zone inondable (dossier, page 3)"
           onClick={() => appliquer(reference)}
         >

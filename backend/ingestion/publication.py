@@ -24,6 +24,9 @@ EXTRAS: dict[str, dict[str, str]] = {
         "surface_geom_m2": "ST_Area(geom)",
         "compacite": "CASE WHEN ST_Perimeter(geom) > 0 THEN 4 * pi() * ST_Area(geom) / ST_Perimeter(geom) ^ 2 END",
         "geom_reparee": "_reparee",
+        # Point WGS84 au micro-degré servi par la carte, la recherche et la fiche (migration 0004), calculé ici.
+        "lon": "round(ST_X(ST_Transform(ST_PointOnSurface(geom), 4326))::numeric, 6)::float8",
+        "lat": "round(ST_Y(ST_Transform(ST_PointOnSurface(geom), 4326))::numeric, 6)::float8",
     },
     "mutation_parcelle": {
         "parcelle_connue": "EXISTS (SELECT 1 FROM parcelle p WHERE p.id = s.parcelle_id)",

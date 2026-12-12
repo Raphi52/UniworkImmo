@@ -46,7 +46,8 @@ COLONNES = [
 E_ZONAGE = "coalesce(pn.composantes->'surface_utile'->>'etat', 'inconnu')"
 E_BATI = "coalesce(pn.composantes->'absence_bati'->>'etat', 'inconnu')"
 E_MARCHE = "coalesce(pn.composantes->'marche'->>'etat', 'inconnu')"
-SU = "coalesce((pn.composantes->'surface_utile'->>'valeur')::float8, 0)"
+# Surface utile (U ou AU) : colonne générée depuis les composantes, lue dans l'index ix_parcelle_note_tri.
+SU = "coalesce(pn.surface_utile_m2, 0)"
 LIBELLES_CONTRAINTE = {"zone_risque": "risque", "servitude": "servitude", "prescription": "prescription"}
 
 LIBELLES_COMPOSANTES = {
@@ -327,11 +328,10 @@ LEFT JOIN LATERAL (
     (SELECT string_agg(DISTINCT c.niveau, ', ' ORDER BY c.niveau) FROM parcelle_contrainte c
       WHERE c.parcelle_id = p.id AND c.type_objet = 'zone_risque' AND c.etat = 'recouvrement') AS risque_niveaux,
     (SELECT count(*) FROM mutation_parcelle mp WHERE mp.parcelle_id = p.id) AS nb_ventes,
-    ST_X(pt.c) AS lon, ST_Y(pt.c) AS lat,
+    p.lon, p.lat,
     {r.inconnus} AS inconnus_filtres
   FROM parcelle p JOIN commune co ON co.code_insee = p.code_insee
   LEFT JOIN parcelle_note pn ON pn.parcelle_id = p.id AND pn.poids_version = :pv
-  CROSS JOIN LATERAL (SELECT ST_Transform(ST_PointOnSurface(p.geom), 4326) AS c) pt
   CROSS JOIN LATERAL (
     SELECT coalesce(json_agg(json_build_object('libelle', zu.libelle, 'libelong', nullif(zu.libelong, ''),
                                                'famille', pz.famille, 'part_pct', round(pz.part_pct::numeric, 1))
@@ -399,30 +399,30 @@ def pages(total: int, taille: int) -> int:
     return max(1, math.ceil(total / taille))
 
 
-def points(conn: Connection, r: Requete, limite: int) -> tuple[int, list[tuple[str, float, float, float]]]:
-    """Tout le résultat filtré, dans l'ordre de la recherche, réduit à (id, note, lon, lat).
+def points(conn: Connection, r: Requete, limite: int) -> tuple[int, str]:
+    """Tout le résultat filtré, dans l'ordre de la recherche, réduit à (id, note, lon, lat) : ``(total, JSON)``.
 
     Pour la carte : couleur de chaque parcelle selon la note des poids actifs, points sous le zoom
     des tuiles, rang d'une parcelle cliquée sur la carte (donc sa page dans la liste).
+
+    Le tableau ``[[id, note, lon, lat], …]`` est écrit par PostgreSQL : la note est déjà au dixième
+    (numeric(5,1) ou ``uniwork_note``) et le point au micro-degré (``parcelle.lon/lat``), donc mêmes nombres
+    que la recherche. Lot 9, 54 communes sans filtre (50 000 points) : le point recalculé et la rejointure
+    à ``parcelle`` pour sa géométrie faisaient 40 % du temps en base ; rapatrier puis arrondir 50 000 lignes
+    en Python ajoutait 0,5 s sous le verrou de l'interpréteur, que les autres requêtes attendaient.
     """
-    # Tri et limite d'abord, point ensuite : ST_PointOnSurface ne se calcule que pour les parcelles rendues
-    # (recette du lot 7 : 54 communes sans filtre, 2,0-2,6 s -> 1,5 s en base, même ordre, mêmes points).
     sql = f"""
 WITH f AS MATERIALIZED (
-  SELECT p.id, {r.note} AS note, {SU} AS su
+  SELECT p.id, {r.note} AS note, {SU} AS su, p.lon, p.lat
   FROM parcelle p
   LEFT JOIN parcelle_note pn ON pn.parcelle_id = p.id AND pn.poids_version = :pv
   WHERE {r.where}
 ), t AS (
-  SELECT count(*) OVER () AS total, f.id, f.note, f.su
-  FROM f ORDER BY f.note DESC, f.su DESC, f.id ASC
-  LIMIT :limite
+  SELECT f.id, f.note, f.su, f.lon, f.lat FROM f ORDER BY f.note DESC, f.su DESC, f.id ASC LIMIT :limite
 )
-SELECT t.total, t.id, t.note, ST_X(pt.c) AS lon, ST_Y(pt.c) AS lat
-FROM t JOIN parcelle g ON g.id = t.id
-CROSS JOIN LATERAL (SELECT ST_Transform(ST_PointOnSurface(g.geom), 4326) AS c) pt
-ORDER BY t.note DESC, t.su DESC, t.id ASC
+SELECT (SELECT count(*) FROM f) AS total,
+  (SELECT coalesce(json_agg(json_build_array(t.id, round(t.note::numeric, 1), t.lon, t.lat)
+                            ORDER BY t.note DESC, t.su DESC, t.id ASC), '[]'::json) FROM t)::text AS points
 """
-    lignes = conn.execute(text(sql), {**r.params, "limite": limite}).all()
-    total = lignes[0].total if lignes else 0
-    return total, [(l.id, round(float(l.note), 1), round(float(l.lon), 6), round(float(l.lat), 6)) for l in lignes]
+    ligne = conn.execute(text(sql), {**r.params, "limite": limite}).one()
+    return ligne.total, ligne.points

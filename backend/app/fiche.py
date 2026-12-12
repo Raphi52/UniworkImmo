@@ -22,11 +22,10 @@ from scoring.poids import JeuDePoids
 SQL_PARCELLE = """
 SELECT p.id, p.code_insee, co.nom AS commune, p.prefixe, p.section, p.numero, p.contenance_m2, p.surface_geom_m2,
        ST_AsGeoJSON(ST_Transform(p.geom, 4326), 7) AS geojson,
-       ST_X(pt.c) AS lon, ST_Y(pt.c) AS lat,
+       p.lon, p.lat,
        pn.note, pn.composantes, pn.detail, pn.calcule_le
 FROM parcelle p JOIN commune co ON co.code_insee = p.code_insee
 LEFT JOIN parcelle_note pn ON pn.parcelle_id = p.id AND pn.poids_version = :pv
-CROSS JOIN LATERAL (SELECT ST_Transform(ST_PointOnSurface(p.geom), 4326) AS c) pt
 WHERE p.id = :id
 """
 

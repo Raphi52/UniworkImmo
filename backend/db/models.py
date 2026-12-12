@@ -20,6 +20,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Computed,
     Date,
     DateTime,
     Double,
@@ -119,6 +120,10 @@ class Parcelle(Base):
     compacite: Mapped[float | None] = mapped_column(Double)  # 4πA/P², 1 = disque
     geom_reparee: Mapped[bool] = mapped_column(Boolean, server_default="false")
     geom = mapped_column(geom("MULTIPOLYGON"), nullable=False)
+    # Point WGS84 dans la parcelle (ST_PointOnSurface, au micro-degré), calculé à la publication (migration
+    # 0004) : servi tel quel par la carte, la recherche, la fiche et le suivi au lieu d'être recalculé.
+    lon: Mapped[float | None] = mapped_column(Double)
+    lat: Mapped[float | None] = mapped_column(Double)
     source_version_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("source_version.id"))
     __table_args__ = (
         Index("ix_parcelle_geom", "geom", postgresql_using="gist"),
@@ -364,11 +369,17 @@ class ParcelleNote(Base):
     note: Mapped[float] = mapped_column(Numeric(5, 1))
     composantes: Mapped[dict] = mapped_column(JSONB)
     detail: Mapped[list] = mapped_column(JSONB)
+    # Surface en zone U ou AU (clé de tri après la note), tirée des composantes par PostgreSQL (migration 0005).
+    surface_utile_m2: Mapped[float | None] = mapped_column(
+        Double, Computed("((composantes -> 'surface_utile'::text) ->> 'valeur'::text)::double precision",
+                         persisted=True))
     calcule_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     import_job_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("import_job.id"))
     __table_args__ = (
         CheckConstraint("note >= 0 AND note <= 100", name="ck_parcelle_note_bornes"),
         Index("ix_parcelle_note_classement", "poids_version", "note"),
+        # Clé de tri lue dans l'index seul pour toute la recherche (migration 0005).
+        Index("ix_parcelle_note_tri", "parcelle_id", "poids_version", postgresql_include=["note", "surface_utile_m2"]),
     )
 
 

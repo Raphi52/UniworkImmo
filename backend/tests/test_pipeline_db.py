@@ -232,3 +232,43 @@ def test_fonction_sql_identique_au_calcul_python(importee, poids):
     for r in lignes(e, "SELECT composantes, uniwork_note(composantes, CAST(:p AS jsonb)) AS sql FROM parcelle_note",
                     p=json.dumps(autres_poids.pour_sql())):
         assert r["sql"] == calculer_note(r["composantes"], autres_poids)
+
+
+# --- point WGS84 précalculé (lot 9) -----------------------------------------------------------
+
+POINT_RECALCULE = """SELECT count(*) FROM parcelle WHERE lon IS NULL OR lat IS NULL
+  OR lon <> round(ST_X(ST_Transform(ST_PointOnSurface(geom), 4326))::numeric, 6)::float8
+  OR lat <> round(ST_Y(ST_Transform(ST_PointOnSurface(geom), 4326))::numeric, 6)::float8"""
+
+
+def test_point_wgs84_calcule_a_la_publication_puis_rempli_par_la_migration(importee, url_test):
+    """Le point servi par la carte, la recherche et la fiche est celui de ST_PointOnSurface, au micro-degré :
+    écrit par la publication, et rempli par la migration 0004 pour une base déjà importée."""
+    from alembic import command
+    from alembic.config import Config
+
+    from db import DOSSIER_BACKEND, migrer
+
+    e = importee
+    assert un(e, "SELECT count(*) FROM parcelle") == 8
+    assert un(e, POINT_RECALCULE) == 0
+    cfg = Config(str(DOSSIER_BACKEND / "alembic.ini"))
+    cfg.set_main_option("script_location", str(DOSSIER_BACKEND / "alembic"))
+    cfg.attributes["url"] = url_test
+    command.downgrade(cfg, "0003")  # base importée AVANT le lot 9 : pas de colonnes lon / lat
+    assert un(e, "SELECT count(*) FROM information_schema.columns WHERE table_name = 'parcelle' "
+                 "AND column_name IN ('lon', 'lat')") == 0
+    migrer(url_test)
+    assert un(e, POINT_RECALCULE) == 0
+    assert un(e, "SELECT count(*) FROM parcelle WHERE lon BETWEEN -180 AND 180 AND lat BETWEEN -90 AND 90") == 8
+
+
+def test_cle_de_tri_des_notes_lisible_dans_l_index_seul(importee):
+    """Note et surface utile (clé de tri de toute recherche) dans l'index ix_parcelle_note_tri (migration 0005) :
+    la surface est la colonne générée depuis les composantes, jamais en désaccord avec elles."""
+    e = importee
+    assert un(e, "SELECT count(*) FROM parcelle_note WHERE surface_utile_m2 IS NOT NULL") > 0
+    assert un(e, "SELECT count(*) FROM parcelle_note WHERE surface_utile_m2 IS DISTINCT FROM "
+                 "(composantes->'surface_utile'->>'valeur')::float8") == 0
+    definition = un(e, "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_parcelle_note_tri'")
+    assert "(parcelle_id, poids_version) INCLUDE (note, surface_utile_m2)" in definition
