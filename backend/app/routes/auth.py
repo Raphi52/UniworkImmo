@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import Engine
 
 from app.comptes import connecter, fermer_session
-from app.dependances import REPONSES_AUTH, Connecte, cookie_session, moteur
+from app.dependances import REPONSES_AUTH, Conn, Connecte, cookie_session, moteur
 from app.reglages import BLOCAGE_MINUTES, COOKIE_SESSION, ECHECS_AVANT_BLOCAGE, reglages
+from app.routes.usage import emettre
 from app.schemas import Erreur, Identifiants, Moi
 
 routeur = APIRouter(prefix="/auth", tags=["authentification"])
@@ -26,7 +27,8 @@ routeur = APIRouter(prefix="/auth", tags=["authentification"])
                401: {"model": Erreur, "description": "Identifiant ou mot de passe incorrect"},
                429: {"model": Erreur, "description": "Compte temporairement bloqué"}},
 )
-def connexion(identifiants: Identifiants, response: Response, m: Annotated[Engine, Depends(moteur)]) -> Moi:
+def connexion(identifiants: Identifiants, response: Response, m: Annotated[Engine, Depends(moteur)],
+              conn: Conn) -> Moi:
     r = reglages()
     issue = connecter(m, identifiants.identifiant, identifiants.mot_de_passe, r.session_heures)
     if issue.refus == "bloque":
@@ -37,6 +39,7 @@ def connexion(identifiants: Identifiants, response: Response, m: Annotated[Engin
         raise HTTPException(401, "identifiant ou mot de passe incorrect")
     response.set_cookie(COOKIE_SESSION, issue.jeton, max_age=r.session_heures * 3600, httponly=True,
                         secure=r.cookie_secure, samesite="lax", path="/")
+    emettre(conn, issue.utilisateur, "login_ok")  # compteur des accès, à part des actions métier
     return Moi(identifiant=issue.utilisateur.identifiant, role=issue.utilisateur.role)
 
 

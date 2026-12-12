@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useState } from "react";
-import { ErreurApi, lireJson } from "@/lib/api";
+import { ErreurApi, lireJson, nouvelleAction, signalerSelectionCarte, telecharger, type Geste } from "@/lib/api";
 import { libelleNiveau } from "@/lib/filtres";
 import { date, dates, eur, m2, m2Dixieme, nombre, note as fNote, pct, points as fPoints, reference } from "@/lib/format";
 import { echelleVersParametre } from "@/lib/notes";
@@ -116,12 +116,18 @@ function DetailNote({ f }: { f: TFiche }) {
 
 export default function Fiche({
   id,
+  ouverture,
   poids,
   fermer,
   suiviChange,
   avant,
 }: {
   id: string;
+  /**
+   * Geste qui a ouvert la fiche (identifiant et origine) : l'API compte UNE ouverture par geste, même si la fiche est
+   * relue (autres poids, nouvel essai). Un nouveau geste n'est créé que pour une autre parcelle.
+   */
+  ouverture: Geste;
   poids: Poids | null;
   fermer: () => void;
   /** Le suivi de la parcelle a changé (liste, carte et compteurs à rafraîchir). */
@@ -132,22 +138,26 @@ export default function Fiche({
   const [fiche, setFiche] = useState<TFiche | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [essai, setEssai] = useState(0);
+  const [messagePdf, setMessagePdf] = useState<{ id: string; texte: string } | null>(null);
   const cle = poids ? JSON.stringify(poids) : "";
+  const { action, origine } = ouverture;
 
   useEffect(() => {
     const ctrl = new AbortController();
-    const q = cle ? `?poids=${encodeURIComponent(cle)}` : "";
-    lireJson<TFiche>(`/parcelles/${encodeURIComponent(id)}${q}`, { signal: ctrl.signal })
+    const q = new URLSearchParams([...(cle ? [["poids", cle]] : []), ["origine", origine]]).toString();
+    lireJson<TFiche>(`/parcelles/${encodeURIComponent(id)}?${q}`, { signal: ctrl.signal, action })
       .then((f) => {
         setFiche(f);
         setErreur(null);
       })
       .catch((e) => {
         if ((e as Error).name === "AbortError") return;
+        // Parcelle choisie sur la carte sans fiche ouverte : le geste compte comme sélection, sous le même identifiant.
+        if (origine === "carte" || origine === "suivi") signalerSelectionCarte(action);
         setErreur(e instanceof ErreurApi && e.statut === 404 ? `La parcelle ${id} n'est pas dans la base.` : (e as Error).message);
       });
     return () => ctrl.abort();
-  }, [id, cle, essai]);
+  }, [id, cle, essai, action, origine]);
 
   useEffect(() => {
     const echap = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector("[role=dialog]") && fermer();
@@ -159,7 +169,18 @@ export default function Fiche({
   // Le PDF reprend les poids actifs et l'échelle de couleur de l'écran (la parcelle y a la couleur de la carte).
   const echelle = echelleVersParametre(useContext(EchelleNote));
   const parametres = new URLSearchParams([...(cle ? [["poids", cle]] : []), ...(echelle ? [["echelle", echelle]] : [])]).toString();
-  const pdf = `/api/parcelles/${encodeURIComponent(id)}/pdf${parametres ? `?${parametres}` : ""}`;
+  const pdf = `/parcelles/${encodeURIComponent(id)}/pdf${parametres ? `?${parametres}` : ""}`;
+  // Clic simple : téléchargé par l'interface, avec l'identifiant du geste (un PDF compté même si la requête est
+  // rejouée) ; clic avec une touche ou « enregistrer le lien » : le lien lui-même, laissé au navigateur.
+  const telechargerPdf = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    setMessagePdf({ id, texte: "Préparation du PDF…" });
+    telecharger(pdf, `uniwork-fiche-${id}.pdf`, { action: nouvelleAction() }).then(
+      () => setMessagePdf(null),
+      (err) => setMessagePdf({ id, texte: `PDF impossible : ${(err as Error).message}` }),
+    );
+  };
   const changerSuivi = (s: Suivi | null) => {
     setFiche((x) => (x && x.id === id ? { ...x, suivi: s } : x));
     suiviChange?.(id, s);
@@ -169,7 +190,7 @@ export default function Fiche({
       <header className="fiche-entete">
         <span className="surtitre">Fiche parcelle</span>
         <div className="fiche-actions" style={{ gridRow: "span 2" }}>
-          <a className="bouton" href={pdf} download title="Fiche en PDF : verdict, carte de situation, détail de la note, sources et dates">
+          <a className="bouton" href={`/api${pdf}`} download onClick={telechargerPdf} title="Fiche en PDF : verdict, carte de situation, détail de la note, sources et dates">
             <Icone nom="exporter" />
             PDF
           </a>
@@ -181,6 +202,11 @@ export default function Fiche({
       </header>
       <div className="fiche-corps">
         {avant}
+        {messagePdf?.id === id && (
+          <p className="discret" role="status">
+            {messagePdf.texte}
+          </p>
+        )}
         {erreur && <Erreur titre="Fiche indisponible" message={erreur} reessayer={() => setEssai((x) => x + 1)} />}
         {!erreur && !f && (
           <div role="status" className="discret">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { nouvelleAction } from "@/lib/api";
 import { date } from "@/lib/format";
 import { STATUTS, libelleStatut, poserSuivi, retirerSuivi } from "@/lib/suivi";
 import type { StatutSuivi, Suivi } from "@/lib/types";
@@ -53,7 +54,7 @@ export function BlocSuivi({ id, suivi, changer }: { id: string; suivi: Suivi | n
   async function enregistrer(statut: StatutSuivi) {
     setEnCours(true);
     try {
-      const s = await poserSuivi(id, statut, note);
+      const s = await poserSuivi(id, statut, note, nouvelleAction());
       changer(s);
       setNote(s.note_libre);
       setMessage(`Enregistré le ${date(s.modifie_le, true)}`);
@@ -67,7 +68,7 @@ export function BlocSuivi({ id, suivi, changer }: { id: string; suivi: Suivi | n
   async function retirer() {
     setEnCours(true);
     try {
-      await retirerSuivi(id);
+      await retirerSuivi(id, nouvelleAction());
       changer(null);
       setNote("");
       setMessage("Parcelle retirée de votre suivi.");

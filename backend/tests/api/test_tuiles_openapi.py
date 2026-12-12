@@ -23,6 +23,8 @@ ROUTES = {
     "/admin/usage/summary": {"get"}, "/admin/usage/series": {"get"}, "/admin/usage/features": {"get"},
     "/admin/clients": {"get"}, "/admin/clients/{id}/usage": {"get"},
     "/admin/users": {"get"}, "/admin/users/{id}/usage": {"get"}, "/admin/audit": {"get"},
+    # collecte des usages : geste visuel de la carte (map_select)
+    "/usage/evenement": {"post"},
 }
 PUBLIQUES = {"/health", "/auth/connexion", "/auth/deconnexion"}
 

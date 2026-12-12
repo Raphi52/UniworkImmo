@@ -45,6 +45,9 @@ export default defineConfig({
     { name: "admin", testMatch: /admin\.spec\.ts/ },
     // Thèmes de couleur du menu du compte : Blanc, Noir, Bleu, Vert, Violet ; une capture par thème.
     { name: "themes", testMatch: /themes\.spec\.ts/ },
+    // Tableau de bord : un parcours réel laisse en base exactement ses événements d'usage (connexion, recherche, fiches,
+    // exports), sans doublon ni contenu.
+    { name: "collecte", testMatch: /collecte\.spec\.ts/ },
   ],
   webServer: [
     {
