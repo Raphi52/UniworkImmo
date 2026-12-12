@@ -38,24 +38,41 @@ const couleurPoints = (echelle: Echelle) => expressionCouleur(echelle, ["get", "
 /** Rond survolé : couleur de sa note ; blanc sous un signe de suivi hors résultat (pas de note). */
 const couleurSurvol = (echelle: Echelle) => ["case", ["has", "note"], couleurPoints(echelle), "#fff"];
 
+/** Rond à mettre en évidence : sa position, et sa note quand la parcelle est dans le résultat. */
+interface Rond {
+  coordonnees: [number, number];
+  note?: number;
+}
+
 /**
- * Survol de la carte : la parcelle sous la souris est mise en évidence (état « survol » des tuiles, zoom 14 et plus)
- * et son rond (point du résultat ou signe de suivi) est redessiné, agrandi et cerclé de noir, au-dessus des autres
- * (source « survol » d'un seul point : un état posé sur la couche des points le laisserait sous ses voisins).
- * `fs` : objets sous la souris, le plus haut d'abord ; vide = plus rien de survolé. Ne fait rien si la parcelle
- * survolée n'a pas changé. L'identifiant survolé est recopié dans data-survol (tests).
+ * Parcelle sous la souris : l'objet le plus haut de `fs` (signe de suivi, point du résultat ou parcelle). Un point ou
+ * un signe donne aussi son rond, avec la note du point du résultat de la même parcelle.
  */
-function survoler(m: maplibregl.Map, etat: { current: string | null }, el: HTMLElement | null, fs: maplibregl.MapGeoJSONFeature[]) {
+function sousLaSouris(fs: maplibregl.MapGeoJSONFeature[]): [string | null, Rond | null] {
   const f = fs[0];
   const id = typeof f?.properties?.id === "string" ? f.properties.id : null;
+  if (!id || f.geometry.type !== "Point") return [id, null];
+  const note = fs.find((x) => x.layer.id === "resultats-points" && x.properties?.id === id)?.properties.note;
+  return [id, { coordonnees: f.geometry.coordinates as [number, number], note }];
+}
+
+/**
+ * Mise en évidence d'une parcelle survolée, sur la carte ou dans la liste : état « survol » des tuiles (zoom 14 et
+ * plus) et, s'il y en a un, son rond redessiné, agrandi et cerclé de noir, au-dessus des autres (source « survol »
+ * d'un seul point : un état posé sur la couche des points le laisserait sous ses voisins). `id` null = plus rien de
+ * survolé. Ne fait rien si la parcelle n'a pas changé. L'identifiant est recopié dans data-survol (tests).
+ */
+function survoler(m: maplibregl.Map, etat: { current: string | null }, el: HTMLElement | null, id: string | null, rond: Rond | null) {
   if (id === etat.current) return;
   if (etat.current) m.setFeatureState({ ...COUCHE, id: etat.current }, { survol: false });
   etat.current = id;
   if (id) m.setFeatureState({ ...COUCHE, id }, { survol: true });
-  const note = fs.find((x) => x.layer.id === "resultats-points" && x.properties?.id === id)?.properties.note;
   (m.getSource("survol") as GeoJSONSource).setData(
-    f?.geometry.type === "Point"
-      ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: f.geometry, properties: note == null ? {} : { note } }] }
+    rond
+      ? {
+          type: "FeatureCollection",
+          features: [{ type: "Feature", geometry: { type: "Point", coordinates: rond.coordonnees }, properties: rond.note == null ? {} : { note: rond.note } }],
+        }
       : VIDE,
   );
   el?.setAttribute("data-survol", id ?? "");
@@ -265,6 +282,7 @@ export default function Carte({
   centrage,
   chargement,
   surClic,
+  survolListe = null,
   suivis = [],
   position = null,
   compacte = false,
@@ -279,6 +297,8 @@ export default function Carte({
   centrage: Centrage | null;
   chargement: boolean;
   surClic: (id: string) => void;
+  /** Parcelle de la ligne survolée dans la liste : mise en évidence comme sous la souris. */
+  survolListe?: string | null;
   /** Parcelles suivies par l'utilisateur (signe par statut). */
   suivis?: SuiviCarte[];
   /** Position de l'utilisateur [lon, lat] (vue « autour de moi »). */
@@ -345,9 +365,9 @@ export default function Carte({
     m.on("mousemove", (e) => {
       const sous = m.queryRenderedFeatures(e.point, { layers: couches.filter((c) => m.getLayer(c)) });
       m.getCanvas().style.cursor = sous.length > 0 ? "pointer" : "";
-      survoler(m, survol, conteneur.current, sous);
+      survoler(m, survol, conteneur.current, ...sousLaSouris(sous));
     });
-    m.on("mouseout", () => survoler(m, survol, conteneur.current, []));
+    m.on("mouseout", () => survoler(m, survol, conteneur.current, null, null));
     carte.current = m;
     return () => {
       m.remove();
@@ -361,7 +381,7 @@ export default function Carte({
     const m = carte.current;
     if (!m || !prete) return;
     // Nouveau résultat : le survol repart de zéro (le rond survolé peut en être sorti) ; la souris le repose au mouvement suivant.
-    survoler(m, survol, conteneur.current, []);
+    survoler(m, survol, conteneur.current, null, null);
     m.removeFeatureState(COUCHE);
     const liste = points ?? [];
     for (const [id, note] of liste) m.setFeatureState({ ...COUCHE, id }, { r: true, note });
@@ -376,6 +396,16 @@ export default function Carte({
       })),
     });
   }, [points, prete]);
+
+  // Ligne survolée dans la liste : même mise en évidence que sous la souris (après l'effet du résultat, qui la remet à
+  // zéro). Le rond seulement sous le zoom des contours, là où les ronds sont dessinés ; au-delà, la parcelle seule.
+  useEffect(() => {
+    const m = carte.current;
+    if (!m || !prete) return;
+    const p = survolListe ? points?.find((x) => x[0] === survolListe) : undefined;
+    const rond = p && m.getZoom() < ZOOM_TUILES ? { coordonnees: [p[2], p[3]] as [number, number], note: p[1] } : null;
+    survoler(m, survol, conteneur.current, p ? p[0] : null, rond);
+  }, [survolListe, points, prete]);
 
   // Même échelle pour les contours colorés (tuiles) et les points du résultat.
   useEffect(() => {

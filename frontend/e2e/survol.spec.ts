@@ -1,7 +1,8 @@
 // Survol de la carte : le rond d'une parcelle (sous le zoom des contours) puis la parcelle elle-même (à partir de ce
-// zoom) sont mis en évidence sous la souris, et plus rien quand la souris quitte la carte. Le rond et la parcelle
-// visés sont pris dans le résultat de l'API, placés à l'écran par la projection de la carte (Web Mercator autour de
-// data-centre / data-zoom). Captures avant / pendant le survol dans le dossier du test (test-results).
+// zoom) sont mis en évidence sous la souris, à l'identique quand la souris survole sa ligne dans la liste, et plus rien
+// quand la souris s'en va. Le rond et la parcelle visés sont pris dans la première page du résultat de l'API, placés à
+// l'écran par la projection de la carte (Web Mercator autour de data-centre / data-zoom). Captures avant / pendant le
+// survol dans le dossier du test (test-results).
 // Lancer : npx playwright test --project=survol
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
@@ -73,14 +74,14 @@ function pixelsChanges(page: Page, a: Buffer, b: Buffer): Promise<number> {
   );
 }
 
-/** La souris quitte la carte (posée sur la liste) : plus rien de survolé, carte au repos. */
+/** La souris quitte la carte et les lignes (posée sur le total de la liste) : plus rien de survolé, carte au repos. */
 async function sortir(page: Page, carte: Locator) {
-  await page.locator(".ligne").first().hover();
+  await page.getByTestId("total").hover();
   await expect(carte).not.toHaveAttribute("data-survol", /./); // vide, ou absent si la souris n'est jamais venue
   await expect(carte).toHaveAttribute("data-repos", "oui");
 }
 
-test("survol : le rond puis la parcelle sous la souris sont mis en évidence, rien après la sortie", async ({ page }, info) => {
+test("survol : le rond puis la parcelle, sous la souris ou par leur ligne de la liste, sont mis en évidence, rien après la sortie", async ({ page }, info) => {
   await page.route("https://data.geopf.fr/**", (r) => r.fulfill({ contentType: "image/png", body: FOND }));
   await seConnecter(page);
   await nettoyerCompte(page); // aucun signe de suivi ne couvre les ronds
@@ -99,14 +100,17 @@ test("survol : le rond puis la parcelle sous la souris sont mis en évidence, ri
   await expect(legende.locator("p")).toHaveCount(0);
   await legende.screenshot({ path: info.outputPath("legende.png") });
 
-  // Rond visé : le plus proche du milieu de la partie libre, sans autre rond à moins de 16 px, posé sur la carte
-  // elle-même (pas sous la légende, les fonds ou les boutons de zoom).
+  // Rond visé : sur la première page de la liste (les points arrivent dans l'ordre du classement), le plus proche du
+  // milieu de la partie libre, sans autre rond à moins de 16 px, posé sur la carte elle-même (pas sous la légende,
+  // les fonds ou les boutons de zoom).
   const points: PointApi[] = (await (await page.request.post("/api/parcelles/points", { data: CORPS_REFERENCE })).json()).points;
   const libre = await partieLibre(carte);
   const ecran = await Promise.all(points.map(async (p) => ({ p, xy: await versEcran(carte, p[2], p[3]) })));
   const milieu = [libre.x + libre.largeur / 2, libre.y + libre.hauteur / 2];
   const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const lignesPremierePage = await page.locator(".ligne").count();
   const candidats = ecran
+    .slice(0, lignesPremierePage)
     .filter(({ xy }) => xy[0] > libre.x + 60 && xy[0] < libre.x + libre.largeur - 60 && xy[1] > libre.y + 60 && xy[1] < libre.y + libre.hauteur - 60)
     .filter((a) => ecran.every((b) => b === a || dist(a.xy, b.xy) > 16))
     .sort((a, b) => dist(a.xy, milieu) - dist(b.xy, milieu));
@@ -136,6 +140,17 @@ test("survol : le rond puis la parcelle sous la souris sont mis en évidence, ri
   await sortir(page, carte);
   expect(await pixelsChanges(page, rondAvant, await page.screenshot({ clip: zone })), "plus rien après la sortie").toBeLessThan(5);
 
+  // 1 bis. Sa ligne survolée dans la liste : le même rond mis en évidence sur la carte, plus rien quand la souris en part.
+  const ligne = page.locator(`.ligne[data-id="${id}"]`);
+  await ligne.hover();
+  await expect(carte).toHaveAttribute("data-survol", id);
+  await expect(carte).toHaveAttribute("data-repos", "oui");
+  const rondParLaListe = await page.screenshot({ clip: zone });
+  writeFileSync(info.outputPath("rond-par-la-liste.png"), rondParLaListe);
+  expect(await pixelsChanges(page, rondSurvole, rondParLaListe), "même rendu que le survol sur la carte").toBeLessThan(10);
+  await sortir(page, carte);
+  expect(await pixelsChanges(page, rondAvant, await page.screenshot({ clip: zone })), "plus rien après la sortie de la ligne").toBeLessThan(5);
+
   // 2. Parcelle : zoom à la molette sur le rond jusqu'aux contours, puis survol de la même parcelle.
   await page.mouse.move(x, y);
   for (let i = 0; i < 15 && Number(await carte.getAttribute("data-zoom")) < 17; i++) {
@@ -157,6 +172,16 @@ test("survol : le rond puis la parcelle sous la souris sont mis en évidence, ri
   expect(await pixelsChanges(page, parcelleAvant, parcelleSurvolee), "la parcelle survolée change à l'écran").toBeGreaterThan(80);
   await sortir(page, carte);
   expect(await pixelsChanges(page, parcelleAvant, await page.screenshot({ clip: zoneParcelle })), "plus rien après la sortie").toBeLessThan(5);
+
+  // 2 bis. Au zoom des contours, sa ligne survolée met la parcelle en évidence comme la souris sur la carte.
+  await ligne.hover();
+  await expect(carte).toHaveAttribute("data-survol", id);
+  await expect(carte).toHaveAttribute("data-repos", "oui");
+  const parcelleParLaListe = await page.screenshot({ clip: zoneParcelle });
+  writeFileSync(info.outputPath("parcelle-par-la-liste.png"), parcelleParLaListe);
+  expect(await pixelsChanges(page, parcelleSurvolee, parcelleParLaListe), "même rendu que le survol sur la carte").toBeLessThan(10);
+  await sortir(page, carte);
+  expect(await pixelsChanges(page, parcelleAvant, await page.screenshot({ clip: zoneParcelle })), "plus rien après la sortie de la ligne").toBeLessThan(5);
 
   // 3. Le clic garde son effet : la parcelle survolée puis cliquée a sa ligne sélectionnée et sa fiche ouverte.
   await page.mouse.click(px, py);

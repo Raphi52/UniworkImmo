@@ -48,6 +48,7 @@ function LigneResultat({
   cochee,
   choisir,
   cocher,
+  survoler,
   suivi,
   nouvelle,
 }: {
@@ -57,6 +58,7 @@ function LigneResultat({
   cochee: boolean;
   choisir: () => void;
   cocher: () => void;
+  survoler?: (id: string | null) => void;
   suivi?: Suivi;
   nouvelle: boolean;
 }) {
@@ -76,6 +78,8 @@ function LigneResultat({
       data-lat={l.lat}
       tabIndex={0}
       onClick={choisir}
+      onMouseEnter={() => survoler?.(l.id)}
+      onMouseLeave={() => survoler?.(null)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
@@ -163,6 +167,7 @@ export default function ListeResultats({
   page,
   allerPage,
   nouveaux,
+  survoler,
 }: {
   nouveaux?: Set<string>;
   reponse: ReponseRecherche;
@@ -170,6 +175,8 @@ export default function ListeResultats({
   cochees: Set<string>;
   choisir: (l: Ligne) => void;
   cocher: (id: string) => void;
+  /** Ligne sous la souris (son identifiant), null quand la souris la quitte : la carte met sa parcelle en évidence. */
+  survoler?: (id: string | null) => void;
   page: number;
   allerPage: (p: number) => void;
 }) {
@@ -186,6 +193,7 @@ export default function ListeResultats({
             cochee={cochees.has(l.id)}
             choisir={() => choisir(l)}
             cocher={() => cocher(l.id)}
+            survoler={survoler}
             suivi={reponse.suivis?.[l.id]}
             nouvelle={nouveaux?.has(l.id) ?? false}
           />
