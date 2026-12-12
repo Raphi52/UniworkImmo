@@ -35,7 +35,7 @@ export default defineConfig({
     { name: "lot8", testMatch: /lot8\.spec\.ts/ },
     // Lot 7 : captures finales sur les 54 communes, ordinateur puis téléphone (docs\captures\final\).
     { name: "final", testMatch: /final\.spec\.ts/ },
-    // Survol de la carte : rond puis parcelle mis en évidence sous la souris.
+    // Survol de la carte : rond et parcelle mis en évidence (carte, liste, clavier), infobulle, flèches au bord.
     { name: "survol", testMatch: /survol\.spec\.ts/ },
   ],
   webServer: [

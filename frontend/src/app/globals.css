@@ -204,14 +204,24 @@ a { color: inherit; text-underline-offset: 2px; }
   position: absolute; z-index: 5; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px;
   background: var(--surface); box-shadow: var(--ombre); font-size: 12.5px; color: var(--texte-2);
 }
-/* Flèche au bord de la carte vers la parcelle d'une ligne survolée hors de la vue (Carte.tsx, placerFleche) : noire
-   comme le contour du survol, sous les panneaux, transparente à la souris. */
+/* Flèche au bord de la carte vers une parcelle hors de la vue (Carte.tsx, placerFleche), sous les panneaux. Ligne
+   survolée : noire comme le contour du survol, transparente à la souris. Parcelle sélectionnée : blanche cerclée de
+   noir, bouton qui ramène la carte sur elle. */
 .fleche-survol {
-  position: absolute; z-index: 5; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  position: absolute; z-index: 5; width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center;
   background: var(--texte); border: 2px solid #fff; box-shadow: var(--ombre-flottante); pointer-events: none;
 }
 .fleche-survol[hidden] { display: none; }
 .fleche-survol .icone { stroke: #fff; width: 18px; height: 18px; stroke-width: 2.2; }
+.fleche-survol[data-vers="selection"] { background: #fff; border-color: var(--texte); pointer-events: auto; cursor: pointer; }
+.fleche-survol[data-vers="selection"] .icone { stroke: var(--texte); }
+.fleche-survol[data-vers="selection"]:hover { background: var(--surface-2); }
+/* Infobulle de la parcelle sous la souris (Carte.tsx, placerInfobulle) : rang, note, suivi ; transparente à la souris. */
+.infobulle-carte {
+  position: absolute; z-index: 6; padding: 4px 8px; border-radius: 5px; background: var(--texte); color: #fff;
+  font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; box-shadow: var(--ombre);
+}
+.infobulle-carte[hidden] { display: none; }
 
 /* --- carte : légende et choix du fond ----------------------------------------------------------- */
 .legende {

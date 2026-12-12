@@ -68,6 +68,23 @@ function LigneResultat({
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: "nearest" });
   }, [active]);
+  // Parcelle survolée sur la carte : la liste défile jusqu'à sa ligne si elle est hors de vue (rien si elle l'est déjà).
+  useEffect(() => {
+    if (survolee) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [survolee]);
+  // Souris sur la ligne ou focus clavier : sa parcelle est mise en évidence sur la carte. Une ligne qui disparaît
+  // (autre page, autre résultat) ne reçoit ni mouseleave ni blur : elle retire elle-même sa mise en évidence.
+  const signalee = useRef(false);
+  const signaler = (oui: boolean) => {
+    signalee.current = oui;
+    survoler?.(oui ? l.id : null);
+  };
+  useEffect(
+    () => () => {
+      if (signalee.current) survoler?.(null);
+    },
+    [survoler],
+  );
   const autres = l.avertissements.filter((a) => a.startsWith("gardée malgré"));
   return (
     <li
@@ -81,12 +98,22 @@ function LigneResultat({
       data-lat={l.lat}
       tabIndex={0}
       onClick={choisir}
-      onMouseEnter={() => survoler?.(l.id)}
-      onMouseLeave={() => survoler?.(null)}
+      onMouseEnter={() => signaler(true)}
+      onMouseLeave={() => signaler(false)}
+      // La case d'export à l'intérieur reçoit aussi le focus : seul celui de la ligne elle-même compte.
+      onFocus={(e) => e.target === e.currentTarget && signaler(true)}
+      onBlur={(e) => e.target === e.currentTarget && signaler(false)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           choisir();
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          // Ligne suivante ou précédente de la page (le navigateur la fait défiler jusqu'à elle).
+          const voisine = e.key === "ArrowDown" ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
+          if (voisine instanceof HTMLElement) {
+            e.preventDefault();
+            voisine.focus();
+          }
         }
       }}
     >
