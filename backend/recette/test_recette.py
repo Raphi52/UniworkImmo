@@ -78,6 +78,9 @@ def test_charge_a_cote_en_coeurs_sans_les_programmes_de_la_mesure():
     apres = {"jeu": 160.0, "postgres": 90.0, "python": 60.0, "navigateur": 51.0, "nouveau": 25.0}
     texte = charge_a_cote(avant, apres, 10.0)
     assert texte.startswith("8,6 cœurs occupés")  # jeu 6 + nouveau 2,5 + navigateur 0,1 ; base et API exclues
-    assert "jeu 6,0, nouveau 2,5)" in texte and "navigateur" not in texte  # sous un quart de cœur : pas nommé
+    assert "jeu 6,0, nouveau 2,5) : les temps mesurés en sont allongés" in texte
+    assert "navigateur" not in texte  # sous un quart de cœur : pas nommé
+    faible = charge_a_cote({"navigateur": 0.0}, {"navigateur": 6.0}, 10.0)
+    assert faible == "0,6 cœur occupé en moyenne par d'autres programmes pendant la mesure (navigateur 0,6) : charge faible"
     assert charge_a_cote(avant, {**avant, "postgres": 99.0}, 10.0).startswith("aucun autre programme")
     assert charge_a_cote({}, apres, 10.0).startswith("non mesurée")

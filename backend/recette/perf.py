@@ -209,8 +209,9 @@ def charge_a_cote(avant: dict[str, float], apres: dict[str, float], duree_s: flo
     if not gros:
         return "aucun autre programme au-delà d'un quart de cœur pendant la mesure"
     total = sum(c for c in coeurs.values() if c > 0)
-    return (f"{fr(total, 1)} cœurs occupés en moyenne par d'autres programmes pendant la mesure ("
-            + ", ".join(f"{n} {fr(c, 1)}" for c, n in gros) + ") : les temps mesurés en sont allongés")
+    effet = "les temps mesurés en sont allongés" if total >= 2 else "charge faible"
+    return (f"{fr(total, 1)} {'cœurs occupés' if total >= 2 else 'cœur occupé'} en moyenne par d'autres programmes "
+            "pendant la mesure (" + ", ".join(f"{n} {fr(c, 1)}" for c, n in gros) + f") : {effet}")
 
 
 def env_ps1(action: str) -> None:
