@@ -358,3 +358,27 @@ test("survol : rond et parcelle mis en évidence avec infobulle et ligne (défil
   expect(ecartCentre, "parcelle sélectionnée au centre de la partie libre").toBeLessThan(4);
   await expect(page.getByTestId("fiche")).toBeVisible();
 });
+
+// Fond IGN incomplet (le 12/12/2026, des tuiles du serveur WMTS restaient sans réponse) : une tuile ne répond jamais.
+// La carte montre quand même le résultat et réagit au survol ; elle n'attend pas que tout le fond soit arrivé.
+test("fond de carte incomplet : une tuile IGN sans réponse ne bloque ni le résultat ni le survol", async ({ page }, info) => {
+  let bloquee = false;
+  await page.route("https://data.geopf.fr/**", (r) => {
+    if (!bloquee) {
+      bloquee = true; // première tuile demandée : laissée sans réponse, comme celles du serveur IGN
+      return;
+    }
+    return r.fulfill({ contentType: "image/png", body: FOND });
+  });
+  await seConnecter(page);
+  await attendreListe(page);
+  const carte = page.getByTestId("carte");
+  await expect(carte, "carte démarrée (centre noté)").toHaveAttribute("data-centre", /\d/);
+  expect(bloquee, "une tuile est bien restée sans réponse").toBe(true);
+  await expect(page.locator(".chargement-carte")).toHaveCount(0, { timeout: 60_000 });
+  const ligne = page.locator(".ligne").first();
+  await ligne.hover();
+  await expect(carte).toHaveAttribute("data-survol", (await ligne.getAttribute("data-id"))!);
+  await expect(carte, "le fond reste incomplet").toHaveAttribute("data-repos", "non");
+  await page.screenshot({ path: info.outputPath("fond-incomplet.png") });
+});

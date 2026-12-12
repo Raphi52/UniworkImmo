@@ -443,7 +443,10 @@ export default function Carte({
       conteneur.current?.setAttribute("data-centre", `${c.lng.toFixed(6)},${c.lat.toFixed(6)}`);
       conteneur.current?.setAttribute("data-zoom", m.getZoom().toFixed(2));
     };
-    m.on("load", () => {
+    // Style prêt (sources et couches créées) : la carte reçoit le résultat sans attendre le fond. L'événement « load »
+    // n'arrive qu'une fois TOUTES les tuiles chargées (MapLibre 5.24, ui/map.ts : this.loaded() → style.loaded()) :
+    // une seule tuile IGN restée sans réponse (constaté le 12/12/2026) laissait la carte sans ronds ni survol.
+    m.once("style.load", () => {
       for (const st of STATUTS) m.addImage(`suivi-${st.code}`, iconeSuivi(st.code), { pixelRatio: 2 });
       if (conteneur.current) appliquerMarges(m, conteneur.current);
       noter();
