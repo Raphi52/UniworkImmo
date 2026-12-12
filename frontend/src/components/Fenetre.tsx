@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import Icone, { type NomIcone } from "./Icone";
 
 /**
  * Bouton qui ouvre une fenêtre flottante sous lui (pastille de filtre, menu d'export, poids).
@@ -86,14 +87,16 @@ export function Chevron() {
   );
 }
 
-/** Pastille de filtre : libellé, valeur résumée (filtre actif) et fenêtre de réglage. */
+/** Pastille de filtre : icône, libellé, valeur résumée (filtre actif) et fenêtre de réglage. */
 export function Pastille({
   libelle,
+  icone,
   valeur,
   contenu,
   classe,
 }: {
   libelle: string;
+  icone: NomIcone;
   valeur: string | null;
   contenu: (fermer: () => void) => React.ReactNode;
   classe?: string;
@@ -113,6 +116,7 @@ export function Pastille({
           aria-haspopup="dialog"
           onClick={basculer}
         >
+          <Icone nom={icone} />
           <span>{libelle}</span>
           {valeur && <span className="valeur">{valeur}</span>}
           <Chevron />

@@ -4,8 +4,9 @@ import { Fragment, useEffect, useRef } from "react";
 import { libelleNiveau } from "@/lib/filtres";
 import { date, m2, nombre, pct, reference } from "@/lib/format";
 import type { Ligne, ReponseRecherche, Suivi, ZonePart } from "@/lib/types";
-import BadgeNote from "./BadgeNote";
+import { NoteLigne } from "./BadgeNote";
 import { Inconnu } from "./Etats";
+import Icone from "./Icone";
 import { PuceSuivi } from "./SuiviParcelle";
 
 /** Code de zone du PLU ; son libellé long (quand la source le donne) en infobulle au survol, lu aussi par les lecteurs d'écran. */
@@ -82,14 +83,7 @@ function LigneResultat({
         }
       }}
     >
-      <input
-        type="checkbox"
-        aria-label={`Sélectionner ${l.id} pour l'export`}
-        checked={cochee}
-        onClick={(e) => e.stopPropagation()}
-        onChange={cocher}
-      />
-      <BadgeNote note={l.note} />
+      <NoteLigne note={l.note} />
       <div>
         <div className="ligne-titre">
           <span>
@@ -98,13 +92,41 @@ function LigneResultat({
           {nouvelle && <span className="puce-nouveau">nouveau</span>}
           <span className="rang">n° {rang}</span>
         </div>
-        <div className="ligne-faits">
-          {m2(l.contenance_m2)}
-          <ZonesCourtes l={l} avant=" · " />
-          {l.bati === "absent" && " · sans bâti"}
-          {l.bati === "present" && ` · bâti ${pct(l.bati_emprise_pct)}`}
-          {l.risque_inondation === "present" && ` · inondable (${(l.risque_niveaux ?? "").split(", ").map(libelleNiveau).join(", ")})`}
-          {l.ventes != null && l.ventes > 0 && ` · ${l.ventes} vente${l.ventes > 1 ? "s" : ""} DVF`}
+        <div className="ligne-faits faits-icones">
+          <span className="fait">
+            <Icone nom="surface" />
+            {m2(l.contenance_m2)}
+          </span>
+          {l.zonage !== "inconnu" && (
+            <span className="fait">
+              <Icone nom="zonage" />
+              <ZonesCourtes l={l} />
+            </span>
+          )}
+          {l.bati === "absent" && (
+            <span className="fait">
+              <Icone nom="sansBati" />
+              sans bâti
+            </span>
+          )}
+          {l.bati === "present" && (
+            <span className="fait">
+              <Icone nom="bati" />
+              bâti {pct(l.bati_emprise_pct)}
+            </span>
+          )}
+          {l.risque_inondation === "present" && (
+            <span className="fait">
+              <Icone nom="risques" />
+              inondable ({(l.risque_niveaux ?? "").split(", ").map(libelleNiveau).join(", ")})
+            </span>
+          )}
+          {l.ventes != null && l.ventes > 0 && (
+            <span className="fait">
+              <Icone nom="euro" />
+              {l.ventes} vente{l.ventes > 1 ? "s" : ""} DVF
+            </span>
+          )}
         </div>
         {(l.zonage === "inconnu" || l.bati === "inconnu" || l.risque_inondation === "inconnu" || l.ventes == null || autres.length > 0) && (
           <div className="puces">
@@ -121,6 +143,13 @@ function LigneResultat({
         )}
         {suivi && <PuceSuivi suivi={suivi} />}
       </div>
+      <input
+        type="checkbox"
+        aria-label={`Sélectionner ${l.id} pour l'export`}
+        checked={cochee}
+        onClick={(e) => e.stopPropagation()}
+        onChange={cocher}
+      />
     </li>
   );
 }

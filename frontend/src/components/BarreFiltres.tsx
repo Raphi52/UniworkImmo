@@ -21,6 +21,7 @@ import { CRITERES, LIBELLES_CRITERES, memesPoids, reglerPoids } from "@/lib/poid
 import { FILTRES_SUIVI } from "@/lib/suivi";
 import type { Commune, FiltreSuivi, Poids } from "@/lib/types";
 import { Pastille } from "./Fenetre";
+import Icone from "./Icone";
 
 type Appliquer = (e: EtatFiltres) => void;
 
@@ -376,13 +377,15 @@ export default function BarreFiltres({
     <div className="pastilles" role="toolbar" aria-label="Filtres">
       <Pastille
         libelle="Communes"
+        icone="commune"
         valeur={resumeCommunes(etat, communes)}
         contenu={(fermer) => <ContenuCommunes etat={etat} appliquer={appliquer} communes={communes} fermer={fermer} />}
       />
-      <Pastille libelle="Surface" valeur={resumeSurface(etat)} contenu={(fermer) => <ContenuSurface etat={etat} appliquer={appliquer} fermer={fermer} />} />
-      <Pastille libelle="Zonage" valeur={resumeZonage(etat)} contenu={(fermer) => <ContenuZonage etat={etat} appliquer={appliquer} fermer={fermer} />} />
+      <Pastille libelle="Surface" icone="surface" valeur={resumeSurface(etat)} contenu={(fermer) => <ContenuSurface etat={etat} appliquer={appliquer} fermer={fermer} />} />
+      <Pastille libelle="Zonage" icone="zonage" valeur={resumeZonage(etat)} contenu={(fermer) => <ContenuZonage etat={etat} appliquer={appliquer} fermer={fermer} />} />
       <Pastille
         libelle="Bâti"
+        icone="bati"
         valeur={resumeBati(etat)}
         contenu={() => (
           <ContenuRadios
@@ -398,9 +401,10 @@ export default function BarreFiltres({
           />
         )}
       />
-      <Pastille libelle="Risques" valeur={resumeRisques(etat)} contenu={(fermer) => <ContenuRisques etat={etat} appliquer={appliquer} fermer={fermer} />} />
+      <Pastille libelle="Risques" icone="risques" valeur={resumeRisques(etat)} contenu={(fermer) => <ContenuRisques etat={etat} appliquer={appliquer} fermer={fermer} />} />
       <Pastille
         libelle="Ventes"
+        icone="euro"
         valeur={resumeVentes(etat)}
         contenu={() => (
           <ContenuRadios
@@ -416,7 +420,7 @@ export default function BarreFiltres({
           />
         )}
       />
-      <Pastille libelle="Suivi" valeur={resumeSuivi(etat)} contenu={(fermer) => <ContenuSuivi etat={etat} appliquer={appliquer} fermer={fermer} />} />
+      <Pastille libelle="Suivi" icone="suivi" valeur={resumeSuivi(etat)} contenu={(fermer) => <ContenuSuivi etat={etat} appliquer={appliquer} fermer={fermer} />} />
       <span className="separateur" aria-hidden="true" />
       <div className="segment" role="group" aria-label="Données inconnues">
         <button
@@ -425,6 +429,7 @@ export default function BarreFiltres({
           title="Une donnée INCONNUE pour un filtre actif exclut la parcelle"
           onClick={() => appliquer({ ...etat, mode: "strict" })}
         >
+          <Icone nom="strict" />
           Strict
         </button>
         <button
@@ -433,11 +438,13 @@ export default function BarreFiltres({
           title="Les parcelles dont une donnée filtrée est INCONNUE sont gardées et signalées"
           onClick={() => appliquer({ ...etat, mode: "exploration" })}
         >
+          <Icone nom="exploration" />
           Exploration
         </button>
       </div>
       <Pastille
         libelle="Poids"
+        icone="poids"
         valeur={memesPoids(poids, poidsDefaut) ? null : "personnalisés"}
         classe="popover poids"
         contenu={() => <ContenuPoids poids={poids} defaut={poidsDefaut} changer={changerPoids} />}
@@ -445,6 +452,7 @@ export default function BarreFiltres({
       <span className="separateur" aria-hidden="true" />
       {nbFiltresActifs(etat) > 0 ? (
         <button type="button" className="bouton bouton-discret fin-pastilles" title="Effacer les filtres (les communes restent choisies)" onClick={() => appliquer(filtresVides(etat.communes))}>
+          <Icone nom="effacer" />
           Effacer
         </button>
       ) : (
@@ -454,6 +462,7 @@ export default function BarreFiltres({
           title="500 à 5 000 m², zone U ou AU à 100 %, sans bâti identifié, hors zone inondable (dossier, page 3)"
           onClick={() => appliquer(reference)}
         >
+          <Icone nom="scenario" />
           Scénario de référence
         </button>
       )}

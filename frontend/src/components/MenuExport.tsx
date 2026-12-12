@@ -5,6 +5,7 @@ import { appel } from "@/lib/api";
 import { nombre } from "@/lib/format";
 import type { Filtres } from "@/lib/types";
 import { Chevron, Fenetre } from "./Fenetre";
+import Icone from "./Icone";
 
 type Format = "csv" | "xlsx";
 
@@ -49,6 +50,7 @@ export default function MenuExport({ filtres, total, selection }: { filtres: Fil
         alignement="gauche"
         bouton={({ ouvert, basculer, ref }) => (
           <button ref={ref} type="button" className="bouton" aria-expanded={ouvert} aria-haspopup="menu" onClick={basculer} disabled={total === 0}>
+            <Icone nom="exporter" />
             Exporter <Chevron />
           </button>
         )}

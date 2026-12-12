@@ -75,9 +75,14 @@ test("parcours : scénario de référence, liste ↔ carte, fiche, poids, export
   await page.getByRole("button", { name: "Suivante ›" }).click();
   await expect(page.locator(".pagination")).toContainText("51–100");
   await attendreCarte(page);
-  const boite = (await page.getByTestId("carte").boundingBox())!;
-  // La carte est centrée sur la parcelle (la fiche est une colonne à côté, pas un calque) : clic au centre.
-  await page.mouse.click(boite.x + boite.width / 2, boite.y + boite.height / 2);
+  const carte = page.getByTestId("carte");
+  const boite = (await carte.boundingBox())!;
+  // La carte est centrée sur la parcelle dans la partie que la barre, la liste et la fiche flottantes laissent libre
+  // (--carte-haut, --carte-gauche, --carte-droite de globals.css) : clic au centre de cette partie.
+  const [haut, gauche, droite] = await carte.evaluate((el) =>
+    ["--carte-haut", "--carte-gauche", "--carte-droite"].map((v) => Number.parseFloat(getComputedStyle(el).getPropertyValue(v)) || 0),
+  );
+  await page.mouse.click(boite.x + gauche + (boite.width - gauche - droite) / 2, boite.y + haut + (boite.height - haut) / 2);
   await expect(page.locator(".pagination")).toContainText("1–50");
   await expect(page.locator(`.ligne[data-id="${id}"]`)).toHaveAttribute("aria-selected", "true");
 
@@ -97,7 +102,7 @@ test("parcours : scénario de référence, liste ↔ carte, fiche, poids, export
   expect(idsPonderes).not.toEqual(ids);
   const premiere = page.locator(".ligne").first();
   await premiere.click();
-  const notePremiere = (await premiere.locator(".badge-note").innerText()).trim();
+  const notePremiere = (await premiere.locator(".note-ligne").innerText()).trim();
   await expect(fiche.locator(".note-fiche .badge-note")).toHaveText(notePremiere);
   await expect(fiche).toContainText("personnalise-");
 

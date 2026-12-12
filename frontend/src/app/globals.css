@@ -1,4 +1,6 @@
-/* Uniwork Immo — interface sobre : neutres, typographie nette ; la couleur ne porte que la note (carte, légende). */
+/* Uniwork Immo — interface sobre : neutres, typographie nette ; la couleur ne porte que la note (carte, légende).
+   Écran principal « Atlas » (/draft conv-393, « 1 · Trait fin ») : la carte prend tout l'écran, la barre des filtres,
+   la liste, les outils et la légende flottent dessus en blanc ; icônes au trait fin, un seul gris anthracite. */
 
 :root {
   --fond: #f5f5f3;
@@ -11,6 +13,11 @@
   --discret: #85857e;
   --rayon: 8px;
   --ombre: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 8%);
+  --ombre-flottante: 0 1px 2px rgb(0 0 0 / 8%), 0 6px 20px rgb(0 0 0 / 10%);
+  --ombre-panneau: 0 2px 4px rgb(0 0 0 / 6%), 0 12px 32px rgb(0 0 0 / 14%);
+  --anthracite: #3d3d38;
+  --icone: 16px;
+  --trait: 1.6;
   --police: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
   --barre: 52px;
@@ -35,6 +42,12 @@ a { color: inherit; text-underline-offset: 2px; }
 .mono { font-family: var(--mono); font-size: 12px; letter-spacing: -0.01em; }
 .discret { color: var(--discret); }
 .second { color: var(--texte-2); }
+/* Icônes au trait fin (Icone.tsx) : jamais de fond, la couleur reste à la note ; blanches sur un bouton enfoncé. */
+.icone {
+  display: block; flex: none; width: var(--icone); height: var(--icone); fill: none; stroke: var(--anthracite);
+  stroke-width: var(--trait); stroke-linecap: round; stroke-linejoin: round;
+}
+.segment button[aria-pressed="true"] .icone, .bouton-plein .icone { stroke: #fff; }
 .visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* --- boutons ------------------------------------------------------------------------------------ */
@@ -59,21 +72,27 @@ a { color: inherit; text-underline-offset: 2px; }
 .marque { display: flex; align-items: baseline; gap: 5px; margin-right: 6px; font-weight: 650; letter-spacing: -0.01em; text-decoration: none; white-space: nowrap; }
 .marque span { font-weight: 400; color: var(--discret); }
 .espace-barre { flex: 1; }
-.pastilles { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: thin; padding: 4px 0; }
+.pastilles { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: thin; padding: 4px 0; }
 .pastille-boite { position: relative; }
 .pastille {
-  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px 0 7px; border-radius: 999px;
   border: 1px solid var(--bord-fort); background: var(--surface); cursor: pointer; white-space: nowrap; font-size: 13px;
 }
 .pastille:hover { background: var(--surface-2); }
+.pastille .icone { width: 15px; height: 15px; }
 .pastille .valeur { color: var(--texte-2); }
 .pastille[data-actif="true"] { border-color: var(--texte); background: var(--surface-2); }
 .pastille[data-actif="true"] .valeur { color: var(--texte); font-weight: 550; }
 .pastille[aria-expanded="true"] { border-color: var(--texte); box-shadow: inset 0 0 0 1px var(--texte); }
 .chevron { width: 10px; height: 10px; opacity: 0.6; }
-.separateur { width: 1px; height: 22px; background: var(--bord); margin: 0 3px; flex: none; }
+.separateur { width: 1px; height: 22px; background: var(--bord); margin: 0 2px; flex: none; }
 .segment { display: inline-flex; border: 1px solid var(--bord-fort); border-radius: 999px; padding: 2px; height: 30px; flex: none; }
-.segment button { border: 0; background: transparent; border-radius: 999px; padding: 0 10px; font-size: 13px; cursor: pointer; color: var(--texte-2); }
+.segment button {
+  display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; border-radius: 999px; padding: 0 10px;
+  font-size: 13px; cursor: pointer; color: var(--texte-2); white-space: nowrap;
+}
+.segment button:has(.icone) { padding-left: 7px; }
+.segment .icone { width: 15px; height: 15px; }
 .segment button[aria-pressed="true"] { background: var(--texte); color: #fff; }
 .barre-droite { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none; }
 /* Dernier geste de la bande (« Effacer » ou « Scénario de référence ») : épinglé au bord droit de la bande qui
@@ -83,7 +102,7 @@ a { color: inherit; text-underline-offset: 2px; }
   .pastilles .fin-pastilles { position: sticky; right: 0; flex: none; background: var(--surface); box-shadow: -8px 0 0 var(--surface); }
   .pastilles .fin-pastilles:hover { background: var(--surface-2); }
 }
-.lien-barre { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 6px; text-decoration: none; color: var(--texte-2); font-size: 13px; }
+.lien-barre { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 6px; text-decoration: none; color: var(--texte-2); font-size: 13px; }
 .lien-barre:hover, .lien-barre[aria-current="page"] { color: var(--texte); background: var(--surface-2); }
 
 /* --- fenêtres des pastilles --------------------------------------------------------------------- */
@@ -112,7 +131,8 @@ a { color: inherit; text-underline-offset: 2px; }
 .ecran { height: 100vh; display: grid; grid-template-rows: var(--barre) minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); overflow: hidden; }
 .corps { position: relative; display: grid; grid-template-columns: var(--liste) 1fr; min-height: 0; }
 .panneau-liste { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-right: 1px solid var(--bord); }
-/* La fiche est une colonne à droite de la carte (pas un calque) : la carte rétrécit, son attribution reste visible. */
+/* Ordinateur : disposition « Atlas » plus bas (@media min-width 761px) — liste et fiche flottent sur la carte, qui
+   cadre et centre dans la partie libre ; ses outils et son attribution passent à gauche de la fiche ouverte. */
 .zone-carte { position: relative; min-width: 0; min-height: 0; display: flex; }
 .carte-cadre { position: relative; flex: 1; min-width: 0; }
 .carte { position: absolute; inset: 0; }
@@ -120,23 +140,27 @@ a { color: inherit; text-underline-offset: 2px; }
 /* --- liste -------------------------------------------------------------------------------------- */
 .entete-liste { padding: 14px 16px 10px; border-bottom: 1px solid var(--bord); }
 .total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.total strong { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
-.total .tri { font-size: 12px; color: var(--discret); }
+.total strong { font-size: 26px; font-weight: 700; letter-spacing: -0.03em; }
+.total .tri { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--discret); white-space: nowrap; }
+.total .tri .icone { width: 14px; height: 14px; stroke: var(--discret); }
 .actions-liste { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .avertissement {
   margin: 10px 0 0; padding: 8px 10px; border-left: 2px solid var(--texte); background: var(--surface-2);
   font-size: 12.5px; color: var(--texte-2); border-radius: 0 6px 6px 0;
 }
 .lignes { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
+/* Ligne : liseré de la couleur de la note, note en grand chiffre, texte, case d'export au bout. */
 .ligne {
-  display: grid; grid-template-columns: 18px 44px 1fr; gap: 10px; align-items: start; padding: 10px 16px 10px 12px;
-  border-bottom: 1px solid var(--bord); cursor: pointer; position: relative;
+  display: grid; grid-template-columns: 4px 54px minmax(0, 1fr) 16px; gap: 10px; align-items: start; padding: 10px 14px 10px 0;
+  border-bottom: 1px solid #ececea; cursor: pointer; position: relative;
 }
 .ligne:hover { background: #fafaf8; }
 .ligne > div { min-width: 0; } /* colonne de texte : une note longue se coupe (…) au lieu d'élargir la ligne */
 .ligne[aria-selected="true"] { background: var(--surface-2); }
-.ligne[aria-selected="true"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--texte); }
 .ligne input { margin: 3px 0 0; accent-color: var(--texte); width: 15px; height: 15px; }
+.lisere-note { align-self: stretch; border-radius: 0 3px 3px 0; min-height: 38px; }
+.ligne[aria-selected="true"] .lisere-note { margin-right: -3px; } /* ligne choisie : liseré plus large (7 px) */
+.note-ligne { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; text-align: right; white-space: nowrap; }
 .badge-note {
   display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 26px; border-radius: 5px;
   font-weight: 650; font-size: 13px; border: 1px solid rgb(0 0 0 / 10%);
@@ -144,6 +168,9 @@ a { color: inherit; text-underline-offset: 2px; }
 .ligne-titre { display: flex; align-items: baseline; gap: 6px; font-weight: 600; }
 .ligne-titre .rang { font-weight: 400; color: var(--discret); font-size: 12px; }
 .ligne-faits { margin-top: 2px; color: var(--texte-2); font-size: 12.5px; position: relative; }
+.faits-icones { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 3px; }
+.fait { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.fait .icone { width: 14px; height: 14px; }
 /* Code de zone : libellé long du PLU en infobulle sous la ligne au survol (masqué à l'œil seulement sinon). */
 .code-zone { text-decoration: underline dotted rgb(0 0 0 / 45%); text-underline-offset: 3px; cursor: help; }
 .libelle-zone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -180,26 +207,36 @@ a { color: inherit; text-underline-offset: 2px; }
   position: absolute; z-index: 4; left: 12px; bottom: 28px; padding: 10px 12px; background: rgb(255 255 255 / 94%);
   border: 1px solid var(--bord); border-radius: var(--rayon); font-size: 12px; min-width: 210px; box-shadow: var(--ombre);
 }
-.legende summary { margin: 0; font-size: 12px; font-weight: 600; cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 8px; }
+.legende summary { margin: 0; font-size: 12px; font-weight: 600; cursor: pointer; list-style: none; display: flex; align-items: center; gap: 7px; }
+.legende summary .icone { width: 15px; height: 15px; }
 .legende summary::-webkit-details-marker { display: none; }
-.legende summary::after { content: "+"; font-weight: 400; color: var(--discret); }
+.legende summary::after { content: "+"; margin-left: auto; padding-left: 8px; font-weight: 400; color: var(--discret); }
 .legende[open] summary { margin-bottom: 6px; }
 .legende[open] summary::after { content: "−"; }
 .legende ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .legende li { display: flex; align-items: center; gap: 8px; }
 .legende .carre { width: 16px; height: 12px; border-radius: 2px; border: 1px solid rgb(0 0 0 / 15%); flex: none; }
+/* Répartition du résultat : une bande par classe, large de son effectif ; sous elle, les classes de la plus basse à
+   la plus haute (le document garde la plus haute d'abord, row-reverse les remet dans le sens de la bande). */
+.repartition { display: flex; gap: 2px; height: 10px; margin: 2px 0 7px; border-radius: 5px; overflow: hidden; }
+.repartition span { flex-basis: 0; min-width: 4px; }
+.legende .classes-note { display: flex; flex-direction: row-reverse; gap: 8px; }
+.legende .classe-note { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: 9px minmax(0, 1fr); align-items: center; gap: 0 5px; line-height: 1.3; }
+.legende .classe-note .carre { width: 9px; height: 9px; border-radius: 50%; }
+.legende .classe-note .effectif { font-weight: 650; color: var(--texte); white-space: nowrap; }
+.legende .classe-note .bornes { grid-column: 2; font-size: 11px; color: var(--discret); white-space: nowrap; }
+.legende .cles-carte { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--bord); color: var(--texte-2); }
 .legende .segment-echelle { height: 26px; margin: 0 0 8px; }
 .legende .segment-echelle button { font-size: 11.5px; padding: 0 8px; }
 .legende .segment-echelle button:disabled { color: var(--discret); cursor: default; }
-.legende .classe-note .bornes { font-variant-numeric: tabular-nums; }
-.legende .classe-note .effectif { margin-left: auto; color: var(--discret); font-variant-numeric: tabular-nums; }
 .legende .carre.hors { background: transparent; border: 1px solid #8a8a83; }
 .legende .carre.selection { background: transparent; border: 2.5px solid #000; }
-.legende p { margin: 6px 0 0; color: var(--discret); max-width: 220px; }
+.legende p { margin: 6px 0 0; color: var(--discret); max-width: 360px; font-size: 11.5px; }
 .legende-suivi { margin-top: 6px !important; padding-top: 6px !important; border-top: 1px solid var(--bord); }
 .legende .rond-position { width: 12px; height: 12px; border-radius: 50%; background: #000; border: 2.5px solid #fff; box-shadow: 0 0 0 1px #000; flex: none; margin: 0 2px; }
 .fonds { position: absolute; z-index: 4; right: 12px; top: 12px; }
 .fonds .segment { background: var(--surface); box-shadow: var(--ombre); border-color: var(--bord); }
+.lien-autour .icone { width: 15px; height: 15px; }
 .maplibregl-ctrl-attrib { font-size: 11px; }
 .maplibregl-ctrl-top-right { top: 50px; }
 
@@ -385,6 +422,39 @@ a { color: inherit; text-underline-offset: 2px; }
 .fiche-flottante { position: fixed; z-index: 25; top: var(--barre); right: 0; bottom: 0; display: flex; box-shadow: var(--ombre); }
 .carte-cadre[data-compacte="oui"] .legende { min-width: 0; }
 
+/* --- écran Atlas (ordinateur) : la carte prend tout l'écran, les panneaux flottent dessus ----------- */
+@media (min-width: 761px) {
+  /* Partie de la carte couverte par les panneaux, en px (Carte.tsx les lit pour cadrer et centrer dans la partie
+     libre) : la barre (12 + 48), la liste (12 + --liste 400 + 12) et, ouverte, la fiche (12 + --fiche 460 + 12). */
+  .ecran { position: relative; grid-template-rows: minmax(0, 1fr); --carte-haut: 60px; --carte-gauche: 424px; --carte-droite: 0px; }
+  .ecran:has(.fiche) { --carte-droite: 484px; }
+  .ecran > .barre {
+    position: absolute; top: 12px; left: 12px; right: 12px; height: 48px; padding: 0 8px 0 16px;
+    border: 0; border-radius: 999px; box-shadow: var(--ombre-flottante);
+  }
+  .ecran > .corps { grid-template-columns: minmax(0, 1fr); }
+  .ecran .panneau-liste, .ecran .fiche {
+    position: absolute; z-index: 10; top: 72px; bottom: 12px; border: 0; border-radius: 16px;
+    box-shadow: var(--ombre-panneau); overflow: hidden;
+  }
+  .ecran .panneau-liste { left: 12px; width: var(--liste); }
+  .ecran .fiche { right: 12px; width: var(--fiche); }
+  .ecran .zone-carte { grid-area: 1 / 1; }
+
+  /* Outils de la carte : colonne à droite, sous la barre ; fiche ouverte, ils passent à sa gauche. */
+  .ecran .chargement-carte { top: 72px; }
+  .ecran .fonds { top: 72px; right: calc(var(--carte-droite) + 12px); }
+  .ecran .fonds .segment { height: 34px; border: 0; box-shadow: var(--ombre-flottante); }
+  .ecran .lien-autour { left: auto; right: calc(var(--carte-droite) + 12px); top: 116px; border: 0; box-shadow: var(--ombre-flottante); }
+  .ecran .maplibregl-ctrl-top-right { top: 156px; right: var(--carte-droite); }
+  .ecran .maplibregl-ctrl-bottom-right { right: var(--carte-droite); }
+  .ecran .maplibregl-ctrl-top-right .maplibregl-ctrl-group { border-radius: 10px; overflow: hidden; box-shadow: var(--ombre-flottante); }
+  .ecran .legende {
+    left: auto; right: calc(var(--carte-droite) + 12px); bottom: 58px; width: min(390px, calc(100% - var(--carte-gauche) - var(--carte-droite) - 12px));
+    padding: 11px 14px 10px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: var(--ombre-flottante);
+  }
+}
+
 /* --- téléphone (390 px et plus) : un panneau à la fois, fiche plein écran ---------------------- */
 @media (max-width: 760px) {
   .barre { height: auto; flex-wrap: wrap; gap: 4px 6px; padding: 6px 8px; }
@@ -413,14 +483,15 @@ a { color: inherit; text-underline-offset: 2px; }
 
   .entete-liste { padding: 10px 12px 8px; }
   .actions-liste { flex-wrap: wrap; }
-  .ligne { padding: 10px 12px 10px 10px; }
+  .ligne { padding: 10px 12px 10px 0; }
   .pagination { padding: 6px 8px; }
 
   .popover { min-width: 0; max-width: calc(100vw - 16px); }
   .poids { min-width: 0; width: calc(100vw - 16px); }
   .menu { max-width: calc(100vw - 16px); }
 
-  .legende { left: 8px; bottom: 46px; min-width: 0; font-size: 11px; padding: 7px 9px; } /* au-dessus de l'attribution (2 lignes) */
+  .legende { left: 8px; bottom: 46px; min-width: 0; max-width: calc(100% - 16px); font-size: 11px; padding: 7px 9px; } /* au-dessus de l'attribution (2 lignes) */
+  .legende[open] { width: 300px; }
   .legende p { display: none; }
   .fonds { top: 8px; right: 8px; }
   .maplibregl-ctrl-top-right { top: 44px; }

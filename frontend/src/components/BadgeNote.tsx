@@ -27,3 +27,19 @@ export default function BadgeNote({ note }: { note: number }) {
     </span>
   );
 }
+
+/**
+ * Note d'une ligne de la liste (écran Atlas) : grand chiffre au trait du texte, la couleur de sa classe passe sur
+ * le liseré gauche de la ligne. Deux cellules de la grille de .ligne.
+ */
+export function NoteLigne({ note }: { note: number }) {
+  const couleur = couleurNote(note, useContext(EchelleNote));
+  return (
+    <>
+      <span className="lisere-note" style={{ background: couleur }} aria-hidden="true" />
+      <span className="note-ligne" aria-label={`Note ${formatNote(note)} sur 100`}>
+        {formatNote(note)}
+      </span>
+    </>
+  );
+}

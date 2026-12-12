@@ -54,10 +54,10 @@ test("scénario de Tours : échelle relative au résultat, zoom 12 et zoom des c
   expect(relatives[0].bornes.endsWith(fr1.format(Math.max(...notes)))).toBe(true);
   expect(relatives.at(-1)!.bornes.startsWith(fr1.format(Math.min(...notes)))).toBe(true);
   expect(relatives.reduce((s, c) => s + c.effectif, 0)).toBe(notes.length);
-  // La pastille de la liste prend la couleur de la classe de la carte.
+  // Le liseré de la ligne prend la couleur de la classe de la carte.
   const premiere = page.locator(".ligne").first();
   await expect(premiere).toHaveAttribute("data-id", AR703);
-  await expect(premiere.locator(".badge-note")).toHaveCSS("background-color", relatives[0].couleur);
+  await expect(premiere.locator(".lisere-note")).toHaveCSS("background-color", relatives[0].couleur);
   await capturer(page, "01-tours-zoom12");
 
   // Bascule absolue (0-100) : cinq classes fixes, tout le résultat dans 80 – 100 ; puis retour à la relative.

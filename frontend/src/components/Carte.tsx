@@ -7,6 +7,7 @@ import { nombre } from "@/lib/format";
 import { ECHELLE_ABSOLUE, bornes, expressionCouleur, type Echelle, type ModeEchelle } from "@/lib/notes";
 import { STATUTS } from "@/lib/suivi";
 import type { Point, StatutSuivi, SuiviCarte } from "@/lib/types";
+import Icone from "./Icone";
 import { IconeSuivi } from "./SuiviParcelle";
 
 // Fonds de la Géoplateforme IGN : WMTS public, sans clé, données IGN sous Licence Ouverte Etalab 2.0
@@ -174,6 +175,22 @@ function style(origine: string): StyleSpecification {
   };
 }
 
+/**
+ * Partie de la carte couverte par les panneaux qui flottent dessus (écran Atlas : barre en haut, liste à gauche,
+ * fiche ouverte à droite), lue dans --carte-haut, --carte-gauche et --carte-droite (globals.css, valeurs en px) :
+ * la carte cadre et centre dans la partie restée libre. Ailleurs (téléphone, « autour de moi »), les variables sont
+ * absentes ou nulles : aucune marge. `duree` : glissement vers les nouvelles marges (fiche ouverte ou fermée).
+ */
+function appliquerMarges(m: maplibregl.Map, el: HTMLElement, duree = 0) {
+  const st = getComputedStyle(el);
+  const px = (nom: string) => Number.parseFloat(st.getPropertyValue(nom)) || 0;
+  const voulu = { top: px("--carte-haut"), left: px("--carte-gauche"), right: px("--carte-droite"), bottom: 0 };
+  const p = m.getPadding();
+  if (p.top === voulu.top && p.left === voulu.left && p.right === voulu.right && p.bottom === voulu.bottom) return;
+  if (duree > 0) m.easeTo({ padding: voulu, duration: duree });
+  else m.setPadding(voulu);
+}
+
 export interface Centrage {
   lon: number;
   lat: number;
@@ -248,10 +265,15 @@ export default function Carte({
     };
     m.on("load", () => {
       for (const st of STATUTS) m.addImage(`suivi-${st.code}`, iconeSuivi(st.code), { pixelRatio: 2 });
+      if (conteneur.current) appliquerMarges(m, conteneur.current);
       noter();
       setPrete(true);
     });
     m.on("moveend", noter);
+    // Fenêtre redimensionnée (ordinateur ⇄ téléphone) : les panneaux flottants changent, les marges suivent.
+    m.on("resize", () => {
+      if (conteneur.current) appliquerMarges(m, conteneur.current);
+    });
     // « au repos » : plus aucune tuile ni transition en cours (les tests et les captures l'attendent).
     m.on("idle", () => conteneur.current?.setAttribute("data-repos", "oui"));
     m.on("dataloading", () => conteneur.current?.setAttribute("data-repos", "non"));
@@ -329,9 +351,15 @@ export default function Carte({
     selectionPrecedente.current = selection;
   }, [selection, prete]);
 
+  // Après chaque rendu : la fiche a pu s'ouvrir ou se fermer (--carte-droite), la carte glisse vers la partie libre.
+  useEffect(() => {
+    if (carte.current && prete && conteneur.current) appliquerMarges(carte.current, conteneur.current, 250);
+  });
+
   useEffect(() => {
     const m = carte.current;
     if (!m || !prete || !emprise) return;
+    if (conteneur.current) appliquerMarges(m, conteneur.current);
     m.fitBounds(
       [
         [emprise[0], emprise[1]],
@@ -347,6 +375,7 @@ export default function Carte({
     // La fiche qui s'ouvre rétrécit la carte dans ce même rendu : mesurer d'abord, sinon le déplacement
     // vise le centre de l'ancienne largeur et la parcelle finit décalée.
     m.resize();
+    if (conteneur.current) appliquerMarges(m, conteneur.current);
     m.easeTo({ center: [centrage.lon, centrage.lat], zoom: Math.max(m.getZoom(), 16.5), duration: 600 });
   }, [centrage, prete]);
 
@@ -371,26 +400,27 @@ export default function Carte({
       )}
       {!compacte && (
         <Link href="/autour" className="lien-autour">
-          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-            <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            <circle cx="8" cy="8" r="1.8" fill="currentColor" />
-            <path d="M8 0.8v2.6M8 12.6v2.6M0.8 8h2.6M12.6 8h2.6" stroke="currentColor" strokeWidth="1.6" />
-          </svg>
+          <Icone nom="cible" />
           Autour de moi
         </Link>
       )}
       <div className="fonds" hidden={compacte}>
         <div className="segment" role="group" aria-label="Fond de carte">
           <button type="button" aria-pressed={fond === "plan"} onClick={() => setFond("plan")}>
+            <Icone nom="plan" />
             Plan IGN
           </button>
           <button type="button" aria-pressed={fond === "ortho"} onClick={() => setFond("ortho")}>
+            <Icone nom="photo" />
             Photos aériennes
           </button>
         </div>
       </div>
       <details className="legende" aria-label="Légende" open={!compacte && !petitEcran} data-echelle={echelle.mode}>
-        <summary>Note de la parcelle (poids actifs)</summary>
+        <summary>
+          <Icone nom="legende" />
+          Note de la parcelle (poids actifs)
+        </summary>
         <div className="segment segment-echelle" role="group" aria-label="Échelle de couleur">
           <button type="button" aria-pressed={echelle.mode === "relative"} onClick={() => choisirEchelle("relative")} disabled={relativeImpossible}>
             relative au résultat
@@ -399,14 +429,23 @@ export default function Carte({
             absolue (0-100)
           </button>
         </div>
-        <ul aria-label="Classes de note">
+        {/* Répartition du résultat : une bande par classe, de la plus basse à la plus haute, large de son effectif. */}
+        <div className="repartition" aria-hidden="true">
+          {echelle.classes.map((c) => (
+            <span key={c.min} style={{ flexGrow: c.effectif ?? 1, background: c.couleur }} />
+          ))}
+        </div>
+        {/* Ordre du document : la plus haute d'abord (lecteurs d'écran, tests) ; affichée de gauche à droite comme la bande. */}
+        <ul className="classes-note" aria-label="Classes de note">
           {[...echelle.classes].reverse().map((c) => (
             <li key={c.min} className="classe-note">
               <span className="carre" style={{ background: c.couleur }} />
-              <span className="bornes">{bornes(c)}</span>
               {c.effectif != null && <span className="effectif">{nombre(c.effectif)}</span>}
+              <span className="bornes">{bornes(c)}</span>
             </li>
           ))}
+        </ul>
+        <ul className="cles-carte" aria-label="Signes de la carte">
           <li>
             <span className="carre hors" />
             Hors du résultat filtré

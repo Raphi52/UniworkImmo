@@ -5,6 +5,7 @@ import { appel, lireJson } from "@/lib/api";
 import { date, nombre } from "@/lib/format";
 import type { Filtres, RechercheEnregistree, Visite } from "@/lib/types";
 import { Chevron, Fenetre } from "./Fenetre";
+import Icone from "./Icone";
 
 /** Couche republiée → mot du métier, pour dire pourquoi des parcelles sont apparues. */
 const COUCHES: Record<string, string> = {
@@ -125,6 +126,7 @@ export default function MenuRecherches({
           }}
           data-testid="recherches"
         >
+          <Icone nom="recherches" />
           Recherches
           {total > 0 && (
             <span className="badge-nouveaux" title={`${libelleNouveaux(total)} parcelle${total > 1 ? "s" : ""} depuis votre dernière visite`}>

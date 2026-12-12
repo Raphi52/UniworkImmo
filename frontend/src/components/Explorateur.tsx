@@ -13,6 +13,7 @@ import type { Centrage } from "./Carte";
 import EnTete, { useSession } from "./EnTete";
 import { Erreur, SqueletteListe, Vide } from "./Etats";
 import Fiche from "./Fiche";
+import Icone from "./Icone";
 import ListeResultats from "./ListeResultats";
 import MenuExport from "./MenuExport";
 import MenuRecherches, { causes, libelleNouveaux } from "./MenuRecherches";
@@ -319,7 +320,8 @@ export default function Explorateur() {
                     )}
                   </span>
                   <span className="tri" title={reponse?.tri}>
-                    classées par note ↓
+                    classées par note
+                    <Icone nom="tri" />
                   </span>
                 </div>
                 <div className="actions-liste">
