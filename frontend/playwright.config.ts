@@ -33,6 +33,8 @@ export default defineConfig({
     },
     // Lot 8 : lisibilité (échelle de couleur relative au résultat, nombres et zones en clair, date des sources).
     { name: "lot8", testMatch: /lot8\.spec\.ts/ },
+    // Lot 7 : captures finales sur les 54 communes, ordinateur puis téléphone (docs\captures\final\).
+    { name: "final", testMatch: /final\.spec\.ts/ },
   ],
   webServer: [
     {

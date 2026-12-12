@@ -29,5 +29,7 @@ USER uniwork
 
 EXPOSE 8000
 # --root-path /api : Caddy sert l'API sous /api (prefixe retire), /api/docs pointe sur /api/openapi.json.
+# --timeout-keep-alive 130 : plus long que les connexions gardees par Caddy (2 min par defaut) et par Next (5 s) ;
+# a 5 s (defaut d'uvicorn), une connexion reutilisee a l'instant ou uvicorn la ferme est coupee (ECONNRESET).
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", \
-     "--root-path", "/api", "--proxy-headers", "--forwarded-allow-ips", "*"]
+     "--root-path", "/api", "--proxy-headers", "--forwarded-allow-ips", "*", "--timeout-keep-alive", "130"]

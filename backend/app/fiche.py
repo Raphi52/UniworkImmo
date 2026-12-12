@@ -99,6 +99,9 @@ def _contrainte(l: Any) -> dict[str, Any]:
 
 
 PENALITE = re.compile(r"pénalité de [0-9]+(?:[.,][0-9]+)? points")
+# Niveaux de zone inondable (zone_risque.niveau) en clair, du plus au moins contraignant (scores de defaut-v1).
+NIVEAUX_INONDATION = [("frequent", "crue fréquente"), ("moyen", "crue moyenne"), ("perimetre", "périmètre de PPRI"),
+                      ("extreme", "crue extrême")]
 
 
 def _reponderer(note: float, comp: dict, detail: list[dict], poids: JeuDePoids) -> tuple[float, list[dict]]:
@@ -165,8 +168,11 @@ def _verdict(p: Any, note_valeur: float | None, poids: JeuDePoids, comp: dict, z
     if etat("risques") == "inconnu":
         r = "risque inondation INCONNU"
     elif r_recouvre:
-        niveaux = ", ".join(sorted({x["niveau"] or "?" for x in r_recouvre}))
-        r = f"en zone inondable ({niveaux})"
+        # Libellés en clair, du plus contraignant au moins contraignant (jamais le code « perimetre »).
+        codes = {x["niveau"] for x in r_recouvre}
+        niveaux = [lib for code, lib in NIVEAUX_INONDATION if code in codes]
+        niveaux += sorted(c or "niveau inconnu" for c in codes - {code for code, _ in NIVEAUX_INONDATION})
+        r = f"en zone inondable ({', '.join(niveaux)})"
     else:
         r = "hors zone inondable identifiée"
     sup = sorted({s["categorie"] for s in servitudes if s["etat"] != "contact"})

@@ -37,7 +37,7 @@ def test_fiche_parcelle_mixte(connecte):
 def test_fiche_risque_bati_et_ventes(connecte):
     f = fiche(connecte, "99001000AA0003")
     assert [r["niveau"] for r in f["risques"] if r["etat"] == "recouvrement"] == ["moyen"]
-    assert "zone inondable (moyen)" in f["verdict"][1]
+    assert "zone inondable (crue moyenne)" in f["verdict"][1]  # libellé en clair, pas le code « moyen »
     vente = f["ventes"]["mutations"][0]
     assert vente["qualite_lien"] == "fiable" and vente["prix_m2_terrain"] == pytest.approx(100.0)
     multi = fiche(connecte, "99001000AA0001")["ventes"]["mutations"][0]

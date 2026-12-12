@@ -47,6 +47,7 @@ E_ZONAGE = "coalesce(pn.composantes->'surface_utile'->>'etat', 'inconnu')"
 E_BATI = "coalesce(pn.composantes->'absence_bati'->>'etat', 'inconnu')"
 E_MARCHE = "coalesce(pn.composantes->'marche'->>'etat', 'inconnu')"
 SU = "coalesce((pn.composantes->'surface_utile'->>'valeur')::float8, 0)"
+LIBELLES_CONTRAINTE = {"zone_risque": "risque", "servitude": "servitude", "prescription": "prescription"}
 
 LIBELLES_COMPOSANTES = {
     "surface_utile": "zonage", "absence_bati": "bâti", "risques": "risque inondation", "forme": "forme",
@@ -266,8 +267,12 @@ def construire(f: Filtres, ctx: Contexte, poids: JeuDePoids, selection: list[str
         critere = {"zone_risque": "risque_inondation", "servitude": "servitudes",
                    "prescription": "prescriptions"}[c.type]
         params[f"c{i}_k"] = ctx.communes_ou(critere)
+        # Libellé lu par l'utilisateur (« gardée malgré une donnée INCONNUE : risque inondation »), jamais le
+        # code technique « zone_risque inondation » (recette du lot 7).
+        categorie = c.categorie.removeprefix("prescription_") if c.type == "prescription" else c.categorie
+        libelle = f"{LIBELLES_CONTRAINTE[c.type]} {categorie}"
         criteres.append((existe if c.presence == "exiger" else f"NOT {existe}",
-                         f"NOT (p.code_insee = ANY(:c{i}_k))", f"{c.type} {c.categorie}"))
+                         f"NOT (p.code_insee = ANY(:c{i}_k))", libelle))
 
     if f.ventes is not None:
         existe = "EXISTS (SELECT 1 FROM mutation_parcelle mp WHERE mp.parcelle_id = p.id)"
@@ -400,17 +405,23 @@ def points(conn: Connection, r: Requete, limite: int) -> tuple[int, list[tuple[s
     Pour la carte : couleur de chaque parcelle selon la note des poids actifs, points sous le zoom
     des tuiles, rang d'une parcelle cliquée sur la carte (donc sa page dans la liste).
     """
+    # Tri et limite d'abord, point ensuite : ST_PointOnSurface ne se calcule que pour les parcelles rendues
+    # (recette du lot 7 : 54 communes sans filtre, 2,0-2,6 s -> 1,5 s en base, même ordre, mêmes points).
     sql = f"""
 WITH f AS MATERIALIZED (
-  SELECT p.id, {r.note} AS note, {SU} AS su, p.geom
+  SELECT p.id, {r.note} AS note, {SU} AS su
   FROM parcelle p
   LEFT JOIN parcelle_note pn ON pn.parcelle_id = p.id AND pn.poids_version = :pv
   WHERE {r.where}
+), t AS (
+  SELECT count(*) OVER () AS total, f.id, f.note, f.su
+  FROM f ORDER BY f.note DESC, f.su DESC, f.id ASC
+  LIMIT :limite
 )
-SELECT count(*) OVER () AS total, f.id, f.note, ST_X(pt.c) AS lon, ST_Y(pt.c) AS lat
-FROM f CROSS JOIN LATERAL (SELECT ST_Transform(ST_PointOnSurface(f.geom), 4326) AS c) pt
-ORDER BY f.note DESC, f.su DESC, f.id ASC
-LIMIT :limite
+SELECT t.total, t.id, t.note, ST_X(pt.c) AS lon, ST_Y(pt.c) AS lat
+FROM t JOIN parcelle g ON g.id = t.id
+CROSS JOIN LATERAL (SELECT ST_Transform(ST_PointOnSurface(g.geom), 4326) AS c) pt
+ORDER BY t.note DESC, t.su DESC, t.id ASC
 """
     lignes = conn.execute(text(sql), {**r.params, "limite": limite}).all()
     total = lignes[0].total if lignes else 0

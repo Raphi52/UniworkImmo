@@ -62,7 +62,7 @@ python -m ingestion run --tout --paralleles 4
 python -m ingestion couverture            # couches disponibles / INCONNUES par commune
 
 # 6. API : http://127.0.0.1:8000 (documentation : http://127.0.0.1:8000/docs). Laisser la fenêtre ouverte.
-python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --timeout-keep-alive 130
 ```
 
 Interface, dans **une deuxième fenêtre** PowerShell (l'API doit tourner) :
@@ -83,7 +83,7 @@ Une fenêtre PowerShell neuve ne connaît pas l'environnement : `.\scripts\env.p
 
 ```powershell
 .\scripts\env.ps1 start
-python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --timeout-keep-alive 130
 ```
 
 `.\scripts\env.ps1 status` donne l'état ; `.\scripts\env.ps1 stop` arrête la base ;

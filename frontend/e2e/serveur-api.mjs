@@ -15,7 +15,10 @@ if (!existsSync(python)) {
 const sep = process.platform === "win32" ? ";" : ":";
 const enfant = spawn(
   python,
-  ["-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--host", "127.0.0.1", "--port", process.env.UNIWORK_API_PORT ?? "8000"],
+  // --timeout-keep-alive 130 : au-delà des 5 s de l'agent HTTP de Node (relais /api de Next) et des 2 min de Caddy ;
+  // à 5 s (défaut d'uvicorn), une connexion réutilisée à l'instant où uvicorn la ferme est coupée (ECONNRESET).
+  ["-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--host", "127.0.0.1", "--port", process.env.UNIWORK_API_PORT ?? "8000",
+    "--timeout-keep-alive", "130"],
   {
     cwd: racine,
     stdio: "inherit",

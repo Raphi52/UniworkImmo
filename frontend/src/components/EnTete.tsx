@@ -37,7 +37,7 @@ export default function EnTete({ moi, children }: { moi: Moi | null; children?: 
       <Link href="/" className="marque">
         Uniwork <span>Immo</span>
       </Link>
-      {children ?? <div style={{ flex: 1 }} />}
+      {children ?? <div className="espace-barre" />}
       <nav className="barre-droite" aria-label="Navigation">
         {/* Liens vers les AUTRES pages seulement : la barre des filtres garde sa place sur la carte. */}
         {/* Sur la carte en ordinateur, « Autour de moi » est un bouton de la carte : la barre garde la place des filtres. */}

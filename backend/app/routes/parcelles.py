@@ -53,13 +53,32 @@ def _contexte(conn, filtres: Filtres) -> Contexte:
         raise HTTPException(422, str(exc)) from exc
 
 
-def _avertissements(f: Filtres, ctx: Contexte) -> list[str]:
-    sortie = []
-    for resume in couverture_resumee(ctx):
-        inconnus = [k for k, v in resume["criteres"].items() if v == "INCONNU"]
+LIBELLES_CRITERES = {"surface": "surface", "zonage": "zonage", "bati": "bâti", "risque_inondation": "risque inondation",
+                     "servitudes": "servitudes", "prescriptions": "prescriptions", "ventes": "ventes DVF"}
+COMMUNES_NOMMEES = 6
+
+
+def avertissements_inconnus(resumes: list[dict]) -> list[str]:
+    """Un avertissement par ENSEMBLE de critères INCONNUS, avec ses communes, jamais un par commune : sur les
+    54 communes, dix lignes remplissaient l'en-tête de la liste et cachaient les résultats (recette du lot 7)."""
+    groupes: dict[tuple[str, ...], list[str]] = {}
+    for resume in resumes:
+        inconnus = tuple(k for k, v in resume["criteres"].items() if v == "INCONNU")
         if inconnus:
-            sortie.append(f"{resume['nom']} ({resume['code_insee']}) : données INCONNUES pour "
-                          + ", ".join(inconnus))
+            groupes.setdefault(inconnus, []).append(f"{resume['nom']} ({resume['code_insee']})")
+    sortie = []
+    for criteres, communes in groupes.items():
+        n, reste = len(communes), len(communes) - COMMUNES_NOMMEES
+        noms = ", ".join(communes[:COMMUNES_NOMMEES])
+        if reste > 0:
+            noms += f" et {reste} autre{'s' if reste > 1 else ''} (voir Couverture)"
+        sortie.append(f"Données INCONNUES ({', '.join(LIBELLES_CRITERES.get(c, c) for c in criteres)}) — "
+                      f"{n} commune{'s' if n > 1 else ''} : {noms}")
+    return sortie
+
+
+def _avertissements(f: Filtres, ctx: Contexte) -> list[str]:
+    sortie = avertissements_inconnus(couverture_resumee(ctx))
     if f.mode == "exploration":
         sortie.append("mode exploration : les parcelles dont une donnée filtrée est INCONNUE sont gardées et "
                       "signalées ligne par ligne")

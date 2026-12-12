@@ -64,3 +64,54 @@ def test_pdf_echelle_relative_au_resultat(connecte):
 def test_pdf_echelle_invalide_refusee(connecte, echelle):
     r = connecte.get(f"/parcelles/{P}5/pdf", params={"echelle": echelle})
     assert r.status_code == 422, (echelle, r.text)
+
+
+def test_avertissements_inconnus_regroupes_par_critere_en_francais():
+    """Recette du lot 7 : sur les 54 communes, un avertissement PAR COMMUNE (dix lignes, clés techniques comme
+    « risque_inondation ») remplissait l'en-tête de la liste et cachait les résultats sur téléphone."""
+    from app.routes.parcelles import avertissements_inconnus
+
+    def resume(insee, nom, *inconnus):
+        criteres = {k: "connu" for k in ("surface", "zonage", "bati", "risque_inondation", "servitudes",
+                                          "prescriptions", "ventes")}
+        criteres.update({k: "INCONNU" for k in inconnus})
+        return {"code_insee": insee, "nom": nom, "criteres": criteres}
+
+    resumes = ([resume(f"370{i:02d}", f"Commune {i}", "risque_inondation") for i in range(1, 9)]
+               + [resume("37056", "La Chapelle-aux-Naux", "zonage", "prescriptions"),
+                  resume("37200", "Rivarennes", "zonage", "prescriptions"), resume("37261", "Tours")])
+    a = avertissements_inconnus(resumes)
+    assert a == [
+        "Données INCONNUES (risque inondation) — 8 communes : Commune 1 (37001), Commune 2 (37002), "
+        "Commune 3 (37003), Commune 4 (37004), Commune 5 (37005), Commune 6 (37006) et 2 autres (voir Couverture)",
+        "Données INCONNUES (zonage, prescriptions) — 2 communes : La Chapelle-aux-Naux (37056), Rivarennes (37200)",
+    ]
+    assert avertissements_inconnus([resume("37261", "Tours")]) == []
+
+
+def test_recherche_avertit_en_francais_sans_cle_technique(connecte):
+    r = connecte.post("/parcelles/search", json={}).json()
+    inconnus = [a for a in r["avertissements"] if "INCONNUES" in a]
+    # Deux ensembles différents de critères inconnus (99001 et 99002) : deux lignes, chacune en français.
+    assert inconnus == [
+        "Données INCONNUES (servitudes, prescriptions) — 1 commune : Synthèse (99001)",
+        "Données INCONNUES (bâti, risque inondation, servitudes, prescriptions, ventes DVF) — 1 commune : Lacunes (99002)",
+    ]
+    assert not any("_" in a for a in inconnus)  # ni « risque_inondation » ni autre clé technique
+
+
+def test_verdict_niveau_d_inondation_en_clair(connecte):
+    """Recette du lot 7 (capture finale 04) : le verdict écrivait « en zone inondable (perimetre) », le code
+    technique du niveau, au lieu de son libellé."""
+    contraintes = connecte.get(f"/parcelles/{P}3").json()["verdict"][1]  # 20 % en crue moyenne (TRI)
+    assert "en zone inondable (crue moyenne)" in contraintes, contraintes
+    for code in ("perimetre", "frequent", "extreme", "(moyen)"):
+        assert code not in contraintes
+
+
+def test_ligne_gardee_malgre_inconnu_libelle_en_clair(connecte):
+    """Recette du lot 7 (capture finale 05) : « gardée malgré une donnée INCONNUE : zone_risque inondation »."""
+    r = connecte.post("/parcelles/search", json={"communes": ["99002"], "mode": "exploration", "contraintes": [
+        {"type": "zone_risque", "categorie": "inondation", "presence": "exclure"}]}).json()
+    avert = {a for l in r["resultats"] for a in l["avertissements"] if a.startswith("gardée malgré")}
+    assert avert == {"gardée malgré une donnée INCONNUE : risque inondation"}
