@@ -7,6 +7,9 @@ Droits minimaux : l'API se connecte avec ``uniwork_api``, qui LIT les données p
 public) et n'écrit que ses comptes et sessions (schéma app). Il ne crée rien, ne voit pas le schéma
 staging de l'ingestion et ne peut pas créer de table temporaire. Les tables créées plus tard par
 une migration (lot 5 : schéma app) héritent de ces droits par ALTER DEFAULT PRIVILEGES.
+
+Le journal des administrateurs (app.admin_audit) fait exception : l'API y ajoute et le lit, sans
+jamais le modifier ni l'effacer (la purge passe par le rôle propriétaire).
 """
 
 from __future__ import annotations
@@ -28,6 +31,8 @@ DROITS = [
     f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA app TO {ROLE_API}",
     f"ALTER DEFAULT PRIVILEGES FOR ROLE uniwork IN SCHEMA app GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {ROLE_API}",
     f"ALTER DEFAULT PRIVILEGES FOR ROLE uniwork IN SCHEMA app GRANT USAGE, SELECT ON SEQUENCES TO {ROLE_API}",
+    # Journal des administrateurs : ajout et lecture seulement (après le GRANT général, qui le rouvrirait).
+    f"REVOKE UPDATE, DELETE, TRUNCATE ON app.admin_audit FROM {ROLE_API}",
 ]
 
 

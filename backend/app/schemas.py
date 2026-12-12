@@ -531,3 +531,260 @@ class ImportSortie(BaseModel):
     compteurs: dict
     erreurs: int
     premieres_erreurs: list
+
+
+# --- tableau de bord des usages (administrateurs) --------------------------------------------------
+
+Fonction = Literal["recherche", "carte", "fiches", "recherches_enregistrees", "suivi", "exports"]
+TypeMetier = Literal["search_run", "map_select", "fiche_open", "saved_create", "saved_open", "follow_change",
+                     "pdf_created", "list_export"]
+Segment = Literal["inactif", "occasionnel", "regulier", "frequent"]
+StatutCompte = Literal["en_attente", "actif", "suspendu"]
+
+
+class PeriodeSortie(BaseModel):
+    du: date = Field(description="Premier jour civil (Europe/Paris), inclus")
+    au: date = Field(description="Dernier jour civil (Europe/Paris), inclus")
+    jours: int
+    debut_utc: datetime = Field(description="Minuit Europe/Paris du premier jour, en UTC (inclus)")
+    fin_utc: datetime = Field(description="Minuit Europe/Paris qui suit le dernier jour, en UTC (exclu)")
+
+
+class PlageNonCouverte(BaseModel):
+    debut: datetime
+    fin: datetime
+
+
+class Couverture(BaseModel):
+    statut: Literal["complete", "incomplete", "indisponible"] = Field(
+        description="`indisponible` : aucune collecte sur la période (ne jamais lire une absence d'usage) ; "
+                    "`incomplete` : collecte partielle ou événements perdus")
+    debut_collecte: datetime | None
+    part_couverte: float = Field(description="Part de la période couverte par la collecte (0 à 1)")
+    pertes: int = Field(description="Événements perdus (erreur de collecte) dans la période")
+    plages_non_couvertes: list[PlageNonCouverte]
+
+
+class Fraicheur(BaseModel):
+    calcule_le: datetime
+    dernier_evenement_le: datetime | None
+
+
+class Cadre(BaseModel):
+    periode: PeriodeSortie
+    periode_precedente: PeriodeSortie = Field(description="Même nombre de jours juste avant (évolutions)")
+    fuseau: Literal["Europe/Paris"]
+    fraicheur: Fraicheur
+    couverture: Couverture
+    couverture_precedente: Couverture
+    comparaison: bool = Field(description="Faux : évolutions désactivées (période précédente ou courante "
+                                          "incomplète)")
+    comparaison_motif: str | None
+
+
+class Evolution(BaseModel):
+    disponible: bool
+    precedent: float | None
+    difference: float | None = Field(description="actuel − précédent")
+    variation: float | None = Field(description="(actuel − précédent) / précédent ; absent si le précédent vaut 0")
+    libelle: Literal["Nouveau", "Aucun usage"] | None = Field(description="Référence nulle")
+
+
+class Adoption(BaseModel):
+    actifs: int = Field(description="Comptes éligibles avec au moins une action métier dans la période")
+    eligibles: int = Field(description="Comptes activés et non suspendus à la fin de la période")
+    taux: float | None = Field(description="actifs / éligibles ; null sans compte éligible (afficher « — »)")
+    evolution: Evolution
+
+
+class Mesure(BaseModel):
+    valeur: float | None
+    evolution: Evolution
+
+
+class Fenetre(BaseModel):
+    jours: int = Field(description="Fenêtre glissante de 1, 7 ou 30 jours finissant à la date de fin")
+    du: date
+    au: date
+    actifs: int
+
+
+class Segments(BaseModel):
+    jours: int
+    du: date
+    au: date
+    comptes: dict[Segment, int] = Field(description="Comptes éligibles par segment (0, 1-3, 4-11, 12+ jours)")
+    dont_recents: dict[Segment, int] = Field(description="Dont comptes activés depuis moins de 28 jours")
+
+
+class Recherches(BaseModel):
+    executees: int
+    vides: int
+    taux_vides: float | None = Field(description="vides / exécutées ; null sans recherche")
+
+
+class ResumeUsage(BaseModel):
+    cadre: Cadre
+    clients: Adoption = Field(description="Organisations avec un compte éligible actif, sur celles qui en ont un")
+    utilisateurs: Adoption
+    utilisateurs_actifs: int = Field(description="Tous les comptes clients actifs, éligibles ou non à la fin")
+    jours_actifs_moyens: Mesure = Field(description="Somme des jours actifs individuels / nombre d'actifs")
+    sessions: Mesure
+    actions: Mesure
+    connexions: Mesure = Field(description="Connexions réussies (compteur séparé, hors sessions métier)")
+    fenetres: list[Fenetre]
+    segments: Segments
+    invitations_en_attente: int = Field(description="Comptes en attente d'activation, état actuel (hors période)")
+    sans_premiere_action: int = Field(description="Comptes éligibles sans aucune action métier")
+    a_accompagner: int = Field(description="Comptes activés depuis 7 jours au moins, sans action depuis 7 jours")
+    recherches: Recherches
+
+
+class PointSerie(BaseModel):
+    du: date
+    au: date
+    jours: int
+    actifs: int
+    actions: int
+    sessions: int
+
+
+class SerieUsage(BaseModel):
+    cadre: Cadre
+    pas: Literal["jour", "semaine"]
+    points: list[PointSerie]
+
+
+class TypeUsage(BaseModel):
+    type: TypeMetier
+    volume: int
+    utilisateurs: int
+
+
+class FonctionUsage(BaseModel):
+    fonction: Fonction
+    libelle: str
+    volume: int
+    part: float | None = Field(description="Part des actions métier de la portée (tous filtres de fonction ôtés)")
+    utilisateurs: int
+    derniere_utilisation: datetime | None
+    evolution: Evolution
+    types: list[TypeUsage]
+
+
+class FonctionsUsage(BaseModel):
+    cadre: Cadre
+    total_actions: int
+    actions_filtrees: int
+    fonctions: list[FonctionUsage]
+    dominante: list[Fonction] = Field(description="Fonction(s) aux actions les plus nombreuses, ex æquo compris")
+    connexions: int
+    recherches: Recherches
+
+
+class UtilisateurUsage(BaseModel):
+    id: int
+    identifiant: str
+    email: str | None
+    client_id: int | None
+    client: str
+    statut: StatutCompte
+    statut_fin: StatutCompte | None = Field(description="Statut à la fin de la période")
+    test: bool
+    active_le: datetime | None
+    recent: bool = Field(description="Activé depuis moins de 28 jours")
+    historique_incomplet: bool = Field(description="La collecte ne couvre pas toute la vie du compte")
+    actions: int
+    jours_actifs: int
+    sessions: int
+    regularite: int = Field(ge=0, le=4, description="Blocs de 7 jours actifs sur les 28 jours finissant à « to »")
+    jours_par_semaine: float = Field(description="Jours actifs sur ces 28 jours, divisés par 4")
+    segment: Segment | None = Field(description="Null pour une invitation non acceptée")
+    fonction_dominante: list[Fonction]
+    dernier_usage: datetime | None
+    derniere_connexion: datetime | None
+    premiere_action: datetime | None
+    delai_premiere_action_s: int | None = Field(description="Délai activation → première action, en secondes")
+    a_accompagner: bool
+
+
+class PageUtilisateurs(BaseModel):
+    cadre: Cadre
+    total: int
+    page: int
+    taille: int
+    elements: list[UtilisateurUsage]
+
+
+class JourActif(BaseModel):
+    jour: date
+    actions: int
+    sessions: int
+
+
+class FicheUtilisateurUsage(BaseModel):
+    cadre: Cadre
+    utilisateur: UtilisateurUsage
+    calendrier: list[JourActif]
+    fonctions: list[FonctionUsage]
+    dominante: list[Fonction]
+    recherches: Recherches
+    connexions: int
+
+
+class ClientUsage(BaseModel):
+    id: int
+    libelle: str
+    statut: Literal["actif", "suspendu"]
+    cree_le: datetime
+    comptes: int = Field(description="Comptes utilisateur (hors comptes de test)")
+    eligibles: int
+    actifs: int = Field(description="Comptes éligibles actifs dans la période")
+    utilisateurs_actifs: int
+    jours_actifs: int = Field(description="Jours distincts au niveau de l'organisation (union de ses comptes)")
+    sessions: int
+    actions: int
+    fonction_dominante: list[Fonction]
+    dernier_usage: datetime | None
+    invitations_en_attente: int = Field(description="Comptes en attente d'activation, état actuel (hors période)")
+    a_accompagner: int
+    historique_incomplet: bool
+
+
+class PageClients(BaseModel):
+    cadre: Cadre
+    total: int
+    page: int
+    taille: int
+    elements: list[ClientUsage]
+
+
+class FicheClientUsage(BaseModel):
+    cadre: Cadre
+    client: ClientUsage
+    resume: ResumeUsage
+    semaines: list[PointSerie]
+    utilisateurs: list[UtilisateurUsage]
+    fonctions: list[FonctionUsage]
+    dominante: list[Fonction]
+    recherches: Recherches
+
+
+class LigneAudit(BaseModel):
+    id: int
+    horodatage: datetime
+    admin_id: int | None
+    admin: str | None
+    action: str
+    cible: str | None
+    resultat: Literal["succes", "echec", "refus"]
+    correlation: str | None
+    detail: str | None
+
+
+class PageAudit(BaseModel):
+    cadre: Cadre
+    total: int
+    page: int
+    taille: int
+    elements: list[LigneAudit]

@@ -20,7 +20,7 @@ from sqlalchemy import Engine
 
 from app.intergiciels import Garde
 from app.reglages import reglages
-from app.routes import auth, carte, communes, exploitation, parcelles, recherches, suivi
+from app.routes import admin_comptes, admin_usage, auth, carte, communes, exploitation, parcelles, recherches, suivi
 
 VERSION = "0.5.0"
 DESCRIPTION = """
@@ -49,6 +49,9 @@ TAGS = [
     {"name": "recherches enregistrées", "description": "Filtres et poids nommés, parcelles nouvelles depuis la visite"},
     {"name": "carte", "description": "Tuiles vectorielles MVT"},
     {"name": "exploitation", "description": "Santé et imports"},
+    {"name": "tableau de bord", "description": "Usages des clients (administrateurs) : indicateurs, organisations, "
+                                               "comptes et journal des administrateurs"},
+    {"name": "comptes clients", "description": "Organisations, invitations et statut des comptes (administrateurs)"},
 ]
 
 
@@ -73,7 +76,7 @@ def creer_app(moteur: Engine | None = None) -> FastAPI:
                   lifespan=cycle)
     if moteur is not None:
         app.state.moteur = moteur  # disponible aussi sans démarrage du cycle de vie
-    for module in (auth, communes, parcelles, suivi, recherches, carte, exploitation):
+    for module in (auth, communes, parcelles, suivi, recherches, carte, exploitation, admin_usage, admin_comptes):
         app.include_router(module.routeur)
     # Compression gzip des réponses de plus de 1 Ko si le client l'accepte (tuiles MVT : ÷ 2 à 3).
     app.add_middleware(GZipMiddleware, minimum_size=1024)

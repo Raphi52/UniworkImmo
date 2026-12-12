@@ -19,6 +19,10 @@ ROUTES = {
     "/suivi": {"get"}, "/suivi/{parcelle_id}": {"put", "delete"},
     "/recherches": {"get", "post"}, "/recherches/{recherche_id}": {"put", "delete"},
     "/recherches/{recherche_id}/visite": {"post"},
+    # tableau de bord des usages (administrateurs)
+    "/admin/usage/summary": {"get"}, "/admin/usage/series": {"get"}, "/admin/usage/features": {"get"},
+    "/admin/clients": {"get"}, "/admin/clients/{id}/usage": {"get"},
+    "/admin/users": {"get"}, "/admin/users/{id}/usage": {"get"}, "/admin/audit": {"get"},
 }
 PUBLIQUES = {"/health", "/auth/connexion", "/auth/deconnexion"}
 
