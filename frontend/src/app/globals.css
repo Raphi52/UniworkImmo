@@ -216,11 +216,14 @@ a { color: inherit; text-underline-offset: 2px; }
 .fleche-survol[data-vers="selection"] { background: #fff; border-color: var(--texte); pointer-events: auto; cursor: pointer; }
 .fleche-survol[data-vers="selection"] .icone { stroke: var(--texte); }
 .fleche-survol[data-vers="selection"]:hover { background: var(--surface-2); }
-/* Infobulle de la parcelle sous la souris (Carte.tsx, placerInfobulle) : rang, note, suivi ; transparente à la souris. */
+/* Infobulle de la parcelle sous la souris (Carte.tsx, placerInfobulle) : commune et référence en gras, puis rang,
+   note et suivi ; transparente à la souris. */
 .infobulle-carte {
-  position: absolute; z-index: 6; padding: 4px 8px; border-radius: 5px; background: var(--texte); color: #fff;
-  font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; box-shadow: var(--ombre);
+  position: absolute; z-index: 6; padding: 5px 9px; border-radius: 5px; background: var(--texte); color: #fff;
+  font-size: 12px; line-height: 1.4; white-space: nowrap; pointer-events: none; box-shadow: var(--ombre);
 }
+.infobulle-carte strong { display: block; font-weight: 650; }
+.infobulle-carte span { display: block; color: rgb(255 255 255 / 78%); }
 .infobulle-carte[hidden] { display: none; }
 
 /* --- carte : légende et choix du fond ----------------------------------------------------------- */

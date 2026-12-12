@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { lireJson } from "@/lib/api";
 import { m2, nombre, reference } from "@/lib/format";
-import type { Filtres, LigneProche, Point, RechercheEnregistree, ReponseProches, Suivi, SuiviCarte } from "@/lib/types";
+import type { Commune, Filtres, LigneProche, Point, RechercheEnregistree, ReponseProches, Suivi, SuiviCarte } from "@/lib/types";
 import BadgeNote, { EchelleNote, useEchelleDuResultat } from "./BadgeNote";
 import type { Centrage } from "./Carte";
 import EnTete, { useSession } from "./EnTete";
@@ -102,9 +102,11 @@ export default function AutourDeMoi() {
   const [centrage, setCentrage] = useState<Centrage | null>(null);
   const [suivis, setSuivis] = useState<SuiviCarte[]>([]);
   const [versionSuivi, setVersionSuivi] = useState(0);
+  const [communes, setCommunes] = useState<Commune[] | null>(null); // nom de la commune dans l'infobulle de la carte
 
   useEffect(() => {
     lireJson<RechercheEnregistree[]>("/recherches").then(setRecherches, () => undefined);
+    lireJson<Commune[]>("/communes").then(setCommunes, () => undefined);
   }, []);
   useEffect(() => {
     lireJson<SuiviCarte[]>("/suivi").then(setSuivis, () => undefined);
@@ -341,6 +343,7 @@ export default function AutourDeMoi() {
             chargement={chargement}
             surClic={cliquerCarte}
             suivis={suivis}
+            communes={communes}
             position={position}
             compacte
           />

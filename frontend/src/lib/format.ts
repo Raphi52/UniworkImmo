@@ -45,5 +45,17 @@ export function reference(section: string | null, numero: string | null, id: str
   return id;
 }
 
+/**
+ * Identifiant cadastral de 14 caractères découpé (code INSEE de la commune 5, préfixe 3, section 2, numéro 4 :
+ * « idpar » des Fichiers fonciers, https://doc-datafoncier.cerema.fr/doc/export/131 ; l'`id` des parcelles Etalab
+ * importées a cette forme, vérifié contre leurs colonnes section et numéro par e2e/survol.spec.ts). Sert là où seuls
+ * l'identifiant et la note sont connus (carte). Autre forme : null.
+ */
+export function decouperId(id: string): { codeInsee: string; reference: string } | null {
+  const m = /^(\w{5})\w{3}(\w{2})(\d{4})$/.exec(id);
+  if (!m) return null;
+  return { codeInsee: m[1], reference: reference(m[2], m[3].replace(/^0+(?=.)/, ""), id) };
+}
+
 /** Dates d'une ligne de la note : une par source, séparées par « ; » (scoring/note.py). */
 export const dates = (x: string) => x.split(" ; ").map((d) => date(d)).join(" ; ");

@@ -1,5 +1,5 @@
 // Survol de la carte : le rond d'une parcelle (sous le zoom des contours) puis la parcelle elle-même (à partir de ce
-// zoom) sont mis en évidence sous la souris (contour noir sur liseré blanc), avec une infobulle (rang, note) et sa
+// zoom) sont mis en évidence sous la souris (contour noir sur liseré blanc), avec une infobulle (commune, référence, rang, note) et sa
 // ligne dans la liste, qui défile jusqu'à elle ; à l'identique quand la souris survole sa ligne ou que le clavier s'y
 // pose (↑/↓), avec une flèche au bord de la carte si la parcelle est hors de la vue ; plus rien quand la souris s'en
 // va. Parcelle sélectionnée sortie de la vue : une flèche-bouton ramène la carte sur elle. Le rond et la parcelle
@@ -9,6 +9,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
+import { decouperId } from "../src/lib/format";
 import { CORPS_REFERENCE, attendreCarte, attendreListe, saisirScenarioReference, seConnecter } from "./aide";
 import { nettoyerCompte } from "./quotidien-aide";
 
@@ -120,6 +121,18 @@ test("survol : rond et parcelle mis en évidence avec infobulle et ligne (défil
   await expect(legende.locator("p")).toHaveCount(0);
   await legende.screenshot({ path: info.outputPath("legende.png") });
 
+  // Commune et référence de l'infobulle tirées de l'identifiant (decouperId) : identiques, sur chaque ligne de la
+  // première page, à celles que la liste tient de la base (colonnes section et numéro, nom de la commune).
+  const communes: { code_insee: string; nom: string }[] = await (await page.request.get("/api/communes")).json();
+  const nomCommune = new Map(communes.map((c) => [c.code_insee, c.nom]));
+  const titreInfobulle = (i: string) => {
+    const d = decouperId(i);
+    return d ? `${nomCommune.get(d.codeInsee)} · ${d.reference}` : i;
+  };
+  const titresListe = await page.locator(".ligne").evaluateAll((els) => els.map((el) => [el.getAttribute("data-id")!, el.querySelector(".ligne-titre > span")!.textContent!.trim()]));
+  expect(titresListe.length, "une page pleine de lignes").toBeGreaterThan(20);
+  for (const [i, titre] of titresListe) expect(titreInfobulle(i), `référence tirée de ${i}`).toBe(titre);
+
   // Rond visé : sur la première page de la liste (les points arrivent dans l'ordre du classement), le plus proche du
   // milieu de la partie libre, sans autre rond à moins de 16 px, posé sur la carte elle-même (pas sous la légende,
   // les fonds ou les boutons de zoom).
@@ -166,7 +179,9 @@ test("survol : rond et parcelle mis en évidence avec infobulle et ligne (défil
   const infobulle = page.getByTestId("infobulle-carte");
   const rang = points.findIndex((p) => p[0] === id) + 1;
   const noteTexte = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(cible!.p[1]);
-  await expect(infobulle).toHaveText(`n° ${rang} · note ${noteTexte}`);
+  // Commune et référence en titre, comme sur sa ligne de la liste ; rang et note dessous.
+  await expect(infobulle.locator("strong")).toHaveText((await ligne.locator(".ligne-titre > span").first().textContent())!.trim());
+  await expect(infobulle.locator("span")).toHaveText(`n° ${rang} · note ${noteTexte}`);
   const bulle = (await infobulle.boundingBox())!;
   expect(bulle.x - x, "à droite du curseur").toBeGreaterThan(8);
   expect(bulle.y - y, "sous le curseur").toBeGreaterThan(8);
@@ -239,7 +254,8 @@ test("survol : rond et parcelle mis en évidence avec infobulle et ligne (défil
   writeFileSync(info.outputPath("parcelle-survolee.png"), parcelleSurvolee);
   expect(await pixelsChanges(page, parcelleAvant, parcelleSurvolee), "la parcelle survolée change à l'écran").toBeGreaterThan(80);
   expect((await pixelsBlancs(page, parcelleSurvolee)) - (await pixelsBlancs(page, parcelleAvant)), "liseré blanc le long du contour noir").toBeGreaterThan(40);
-  await expect(page.getByTestId("infobulle-carte")).toHaveText(`n° ${rang} · note ${noteTexte}`);
+  await expect(page.getByTestId("infobulle-carte").locator("strong")).toHaveText(titreInfobulle(id));
+  await expect(page.getByTestId("infobulle-carte").locator("span")).toHaveText(`n° ${rang} · note ${noteTexte}`);
   await expect(ligne).toHaveAttribute("data-survolee", "oui");
   await sortir(page, carte);
   await expect(lignesSurvolees).toHaveCount(0);

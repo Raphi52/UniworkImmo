@@ -3,10 +3,10 @@
 import maplibregl, { type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { note as formatNote, nombre } from "@/lib/format";
+import { decouperId, note as formatNote, nombre } from "@/lib/format";
 import { ECHELLE_ABSOLUE, bornes, expressionCouleur, type Echelle, type ModeEchelle } from "@/lib/notes";
 import { STATUTS, libelleStatut } from "@/lib/suivi";
-import type { Point, StatutSuivi, SuiviCarte } from "@/lib/types";
+import type { Commune, Point, StatutSuivi, SuiviCarte } from "@/lib/types";
 import Icone from "./Icone";
 import { IconeSuivi } from "./SuiviParcelle";
 
@@ -120,14 +120,18 @@ function placerFleche(el: HTMLButtonElement | null, f: ReturnType<typeof flecheV
 }
 
 /**
- * Infobulle près de la souris sur la carte (`texte` null : cachée) ; passe à gauche du curseur près du bord droit de la
- * partie libre, pour ne pas finir sous la fiche ou hors de l'écran.
+ * Infobulle près de la souris sur la carte (`texte` null : cachée) : titre (commune et référence) en gras, détail
+ * dessous ; passe à gauche du curseur près du bord droit de la partie libre, pour ne pas finir sous la fiche ou hors
+ * de l'écran.
  */
-function placerInfobulle(el: HTMLElement | null, texte: string | null, m: maplibregl.Map, x = 0, y = 0) {
+function placerInfobulle(el: HTMLElement | null, texte: { titre: string; detail: string } | null, m: maplibregl.Map, x = 0, y = 0) {
   if (!el) return;
   el.hidden = !texte;
   if (!texte) return;
-  el.textContent = texte;
+  const [titre, detail] = [document.createElement("strong"), document.createElement("span")];
+  titre.textContent = texte.titre;
+  detail.textContent = texte.detail;
+  el.replaceChildren(titre, detail);
   const aGauche = x > m.getContainer().clientWidth - (m.getPadding().right ?? 0) - 220;
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
@@ -360,6 +364,7 @@ export default function Carte({
   survolListe = null,
   surSurvol,
   suivis = [],
+  communes = null,
   position = null,
   compacte = false,
 }: {
@@ -382,6 +387,8 @@ export default function Carte({
   surSurvol?: (id: string | null) => void;
   /** Parcelles suivies par l'utilisateur (signe par statut). */
   suivis?: SuiviCarte[];
+  /** Communes (nom par code INSEE) : nom de la commune dans l'infobulle ; sans elles, la référence seule. */
+  communes?: Commune[] | null;
   /** Position de l'utilisateur [lon, lat] (vue « autour de moi »). */
   position?: [number, number] | null;
   /** Carte réduite (téléphone) : légende repliée, pas de choix du fond. */
@@ -404,6 +411,11 @@ export default function Carte({
   const infobulle = useRef<HTMLDivElement>(null);
   const rangs = useRef(new Map<string, [number, number]>()); // parcelle du résultat → [rang, note], pour l'infobulle
   const statuts = useRef(new Map<string, StatutSuivi>()); // parcelle suivie → statut, pour l'infobulle
+  const nomsCommunes = useRef(new Map<string, string>()); // code INSEE → nom, pour l'infobulle
+
+  useEffect(() => {
+    nomsCommunes.current = new Map((communes ?? []).map((c) => [c.code_insee, c.nom]));
+  }, [communes]);
 
   useEffect(() => {
     surClicRef.current = surClic;
@@ -463,18 +475,24 @@ export default function Carte({
       parLaListe.current = false;
       surSurvolRef.current?.(id);
     };
-    // Infobulle : rang et note dans le résultat (ou « hors du résultat »), statut de suivi s'il y en a un.
+    // Infobulle : commune et référence cadastrale comme sur la ligne de la liste (« Tours · BZ 412 », tirées de
+    // l'identifiant), puis rang et note dans le résultat (ou « hors du résultat ») et statut de suivi s'il y en a un.
     const texteInfobulle = (id: string) => {
+      const d = decouperId(id);
+      const commune = d && nomsCommunes.current.get(d.codeInsee);
       const r = rangs.current.get(id);
       const st = statuts.current.get(id);
-      return [r ? `n° ${nombre(r[0])} · note ${formatNote(r[1])}` : "Hors du résultat", ...(st ? [libelleStatut(st)] : [])].join(" · ");
+      return {
+        titre: d ? (commune ? `${commune} · ${d.reference}` : d.reference) : id,
+        detail: [r ? `n° ${nombre(r[0])} · note ${formatNote(r[1])}` : "Hors du résultat", ...(st ? [libelleStatut(st)] : [])].join(" · "),
+      };
     };
     m.on("mousemove", (e) => {
       const sous = m.queryRenderedFeatures(e.point, { layers: couches.filter((c) => m.getLayer(c)) });
       m.getCanvas().style.cursor = sous.length > 0 ? "pointer" : "";
       const [id, rond] = sousLaSouris(sous);
       survolerALaSouris(id, rond);
-      placerInfobulle(infobulle.current, id && texteInfobulle(id), m, e.point.x, e.point.y);
+      placerInfobulle(infobulle.current, id ? texteInfobulle(id) : null, m, e.point.x, e.point.y);
     });
     m.on("mouseout", () => {
       survolerALaSouris(null, null);

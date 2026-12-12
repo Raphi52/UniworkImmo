@@ -370,6 +370,7 @@ export default function Explorateur() {
             survolListe={ligneSurvolee}
             surSurvol={setParcelleSurvolee}
             suivis={suivisCarte}
+            communes={communes}
           />
           {ficheId && <Fiche id={ficheId} poids={poidsActifs} fermer={fermerFiche} suiviChange={suiviChange} />}
         </div>
