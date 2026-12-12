@@ -25,6 +25,27 @@ test("sans session, l'interface renvoie vers la connexion ; un mauvais mot de pa
   await expect(page.locator(".tableau-couverture tbody tr").first()).toBeVisible();
 });
 
+// Formulaire affiché mais pas (encore) pris en charge par React — scripts bloqués ou lents avant l'hydratation : le
+// navigateur l'envoie lui-même. En GET, il mettait le mot de passe dans l'adresse, donc dans l'historique et le journal
+// du serveur (constaté le 12/12/2026 sur le serveur de développement ouvert par 127.0.0.1). form.submit() fait cet
+// envoi natif sans passer par onSubmit. Mot de passe témoin : le vrai ne doit atterrir dans aucun journal.
+test("envoi du formulaire sans React : le mot de passe ne va jamais dans l'adresse", async ({ page }) => {
+  const temoin = "temoin-envoi-natif-7Qx";
+  const adresses: string[] = [];
+  page.on("request", (r) => adresses.push(r.url()));
+  await page.goto("/connexion?suite=%2Fcouverture");
+  await page.getByLabel("Identifiant").fill(lireCompte().identifiant);
+  await page.getByLabel("Mot de passe").fill(temoin);
+  const [envoi] = await Promise.all([
+    page.waitForRequest((r) => r.isNavigationRequest()),
+    page.locator("form.carte-connexion").evaluate((f) => (f as HTMLFormElement).submit()),
+  ]);
+  expect(envoi.method(), "le formulaire part dans le corps de la requête").toBe("POST");
+  await page.waitForLoadState();
+  expect(adresses.filter((u) => u.includes(temoin)), "aucune adresse ne porte le mot de passe").toEqual([]);
+  expect(page.url()).not.toContain(temoin);
+});
+
 test("parcours : scénario de référence, liste ↔ carte, fiche, poids, export", async ({ page }) => {
   // 1. Connexion.
   await seConnecter(page);

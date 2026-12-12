@@ -9,6 +9,7 @@ import { LIBELLES_CRITERES } from "@/lib/poids";
 import type { ContrainteFiche, Fiche as TFiche, LigneNote, Poids, Suivi } from "@/lib/types";
 import BadgeNote, { EchelleNote } from "./BadgeNote";
 import { Erreur, Inconnu } from "./Etats";
+import Icone, { type NomIcone } from "./Icone";
 import { BlocSuivi } from "./SuiviParcelle";
 
 const ETATS_OBJET: Record<string, string> = { recouvrement: "recouvre", contact: "contact de bord", traverse: "traverse", ponctuel: "ponctuel" };
@@ -19,11 +20,24 @@ function verdict(f: TFiche): [string, string, string] {
   return [a.includes(" — ") ? a.slice(a.indexOf(" — ") + 3) : a, b.replace(/^Contraintes : /, ""), c.replace(/^À vérifier : /, "")];
 }
 
-function Section({ titre, compte, children, ouverte = false }: { titre: string; compte?: string; children: React.ReactNode; ouverte?: boolean }) {
+function Section({
+  titre,
+  icone,
+  compte,
+  children,
+  ouverte = false,
+}: {
+  titre: string;
+  icone: NomIcone;
+  compte?: string;
+  children: React.ReactNode;
+  ouverte?: boolean;
+}) {
   return (
     <details className="section" open={ouverte}>
       <summary>
-        {titre}
+        <Icone nom={icone} />
+        <span className="titre-section">{titre}</span>
         {compte && <span className="compte">{compte}</span>}
       </summary>
       <div className="section-corps">{children}</div>
@@ -156,10 +170,11 @@ export default function Fiche({
         <span className="surtitre">Fiche parcelle</span>
         <div className="fiche-actions" style={{ gridRow: "span 2" }}>
           <a className="bouton" href={pdf} download title="Fiche en PDF : verdict, carte de situation, détail de la note, sources et dates">
+            <Icone nom="exporter" />
             PDF
           </a>
           <button type="button" className="bouton bouton-discret bouton-icone" onClick={fermer} aria-label="Fermer la fiche">
-            ✕
+            <Icone nom="effacer" />
           </button>
         </div>
         <h2>{f ? `${f.reference.commune} · ${reference(f.reference.section, f.reference.numero, f.id)}` : id}</h2>
@@ -197,14 +212,17 @@ function ContenuFiche({ f, changerSuivi }: { f: TFiche; changerSuivi: (s: Suivi 
       </div>
       <ul className="verdict" aria-label="Verdict">
         <li>
+          <Icone nom="interet" />
           <b>Intérêt</b>
           <span>{interet}</span>
         </li>
         <li>
+          <Icone nom="contraintes" />
           <b>Contraintes</b>
           <span>{contraintes}</span>
         </li>
         <li>
+          <Icone nom="aVerifier" />
           <b>À vérifier</b>
           <span>{aVerifier}</span>
         </li>
@@ -212,21 +230,33 @@ function ContenuFiche({ f, changerSuivi }: { f: TFiche; changerSuivi: (s: Suivi 
       <BlocSuivi key={f.id} id={f.id} suivi={f.suivi} changer={changerSuivi} />
       <dl className="faits">
         <div>
-          <dt>Surface cadastrale</dt>
+          <dt>
+            <Icone nom="surface" />
+            Surface cadastrale
+          </dt>
           <dd>{f.surfaces.contenance_m2 == null ? <Inconnu /> : m2(f.surfaces.contenance_m2)}</dd>
         </div>
         <div>
-          <dt>En zone U ou AU</dt>
+          <dt>
+            <Icone nom="zonage" />
+            En zone U ou AU
+          </dt>
           <dd>
             {f.surfaces.surface_u_au_m2 == null ? <Inconnu /> : `${m2Dixieme(f.surfaces.surface_u_au_m2)} (${pct(f.surfaces.part_u_au_pct)})`}
           </dd>
         </div>
         <div>
-          <dt>Bâti identifié</dt>
+          <dt>
+            <Icone nom="bati" />
+            Bâti identifié
+          </dt>
           <dd>{f.bati.etat === "inconnu" ? <Inconnu /> : f.bati.etat === "absent" ? "aucun" : `${pct(f.bati.emprise_pct)} d’emprise`}</dd>
         </div>
         <div>
-          <dt>Zone inondable</dt>
+          <dt>
+            <Icone nom="risques" />
+            Zone inondable
+          </dt>
           <dd>
             {risque === "inconnu" ? (
               <Inconnu />
@@ -241,6 +271,7 @@ function ContenuFiche({ f, changerSuivi }: { f: TFiche; changerSuivi: (s: Suivi 
 
       <Section
         titre="Zonage et règlement"
+        icone="zonage"
         compte={
           etatCritere(f, "surface_utile") === "inconnu" && !f.zones.length
             ? "INCONNU"
@@ -307,7 +338,7 @@ function ContenuFiche({ f, changerSuivi }: { f: TFiche; changerSuivi: (s: Suivi 
         ))}
       </Section>
 
-      <Section titre="Risques" compte={risque === "inconnu" ? "INCONNU" : `${f.risques.length}`}>
+      <Section titre="Risques" icone="risques" compte={risque === "inconnu" ? "INCONNU" : `${f.risques.length}`}>
         {risque === "inconnu" ? (
           <p>
             <Inconnu quoi="risque inondation" /> Aucune cartographie des zones inondables ne couvre la commune : ce n’est pas une absence de risque.
@@ -317,11 +348,11 @@ function ContenuFiche({ f, changerSuivi }: { f: TFiche; changerSuivi: (s: Suivi 
         )}
       </Section>
 
-      <Section titre="Servitudes et prescriptions" compte={`${f.servitudes.length + f.prescriptions.length}`}>
+      <Section titre="Servitudes et prescriptions" icone="servitudes" compte={`${f.servitudes.length + f.prescriptions.length}`}>
         <Contraintes liste={[...f.servitudes, ...f.prescriptions]} vide="Aucune servitude ni prescription identifiée." />
       </Section>
 
-      <Section titre="Bâti" compte={f.bati.etat === "inconnu" ? "INCONNU" : `${f.bati.batiments.length}`}>
+      <Section titre="Bâti" icone="bati" compte={f.bati.etat === "inconnu" ? "INCONNU" : `${f.bati.batiments.length}`}>
         {f.bati.etat === "inconnu" ? (
           <p>
             <Inconnu quoi="bâti" /> Aucune source de bâti disponible pour cette commune.
@@ -340,7 +371,7 @@ function ContenuFiche({ f, changerSuivi }: { f: TFiche; changerSuivi: (s: Suivi 
         )}
       </Section>
 
-      <Section titre="Ventes DVF" compte={f.ventes.etat === "inconnu" ? "INCONNU" : `${f.ventes.mutations.length}`}>
+      <Section titre="Ventes DVF" icone="euro" compte={f.ventes.etat === "inconnu" ? "INCONNU" : `${f.ventes.mutations.length}`}>
         {f.ventes.etat === "inconnu" ? (
           <p>
             <Inconnu quoi="DVF" /> Transactions non disponibles pour cette commune.
@@ -365,11 +396,11 @@ function ContenuFiche({ f, changerSuivi }: { f: TFiche; changerSuivi: (s: Suivi 
         </p>
       </Section>
 
-      <Section titre="Détail de la note" compte={f.note ? `${f.note.detail.filter((d) => d.ponderation != null).length} critères` : undefined}>
+      <Section titre="Détail de la note" icone="legende" compte={f.note ? `${f.note.detail.filter((d) => d.ponderation != null).length} critères` : undefined}>
         <DetailNote f={f} />
       </Section>
 
-      <Section titre="Provenance">
+      <Section titre="Provenance" icone="provenance">
         <p className="second" style={{ margin: 0 }}>
           Version des données {f.version.donnees} ({f.version.versions_sources} versions de sources), dernière publication le{" "}
           {date(f.version.dernier_import, true)}. Note calculée le {date(f.note?.calcule_le, true)} ; poids {f.version.poids_version} (

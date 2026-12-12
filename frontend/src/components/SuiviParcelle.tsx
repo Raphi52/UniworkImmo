@@ -4,6 +4,7 @@ import { useState } from "react";
 import { date } from "@/lib/format";
 import { STATUTS, libelleStatut, poserSuivi, retirerSuivi } from "@/lib/suivi";
 import type { StatutSuivi, Suivi } from "@/lib/types";
+import Icone from "./Icone";
 
 /** Icône d'un statut : la même forme que sur la carte (Carte.tsx dessine ces trois signes). */
 export function IconeSuivi({ statut, taille = 16 }: { statut: StatutSuivi; taille?: number }) {
@@ -81,7 +82,10 @@ export function BlocSuivi({ id, suivi, changer }: { id: string; suivi: Suivi | n
   return (
     <section className="bloc-suivi" aria-label="Mon suivi" data-testid="bloc-suivi">
       <div className="bloc-suivi-tete">
-        <b>Mon suivi</b>
+        <b className="titre-suivi">
+          <Icone nom="suivi" />
+          Mon suivi
+        </b>
         {suivi ? <span className="discret">depuis le {date(suivi.cree_le)}</span> : <span className="discret">parcelle non suivie</span>}
       </div>
       <div className="statuts" role="group" aria-label="Statut de suivi">

@@ -64,6 +64,12 @@ const TRACES = {
     </>
   ),
   legende: <path d="M4 20V11M10 20V5M16 20v-6M2 20h20" />,
+  // Fiche parcelle : verdict (intérêt, contraintes, à vérifier), servitudes, provenance des données.
+  interet: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />,
+  contraintes: <path d="M12 4 2.8 19.5h18.4zM12 10v4.5M12 17.2v.3" />,
+  aVerifier: <path d="M9 3.5h6v3H9zM7 5H5v15.5h14V5h-2M8.5 13.5l2.5 2.5 4.5-5" />,
+  servitudes: <path d="M12 3 5 6v5.5c0 4.5 3 7.7 7 9.5 4-1.8 7-5 7-9.5V6z" />,
+  provenance: <path d="M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3zM5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" />,
 } satisfies Record<string, React.ReactNode>;
 
 export type NomIcone = keyof typeof TRACES;

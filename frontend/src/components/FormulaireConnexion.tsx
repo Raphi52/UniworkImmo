@@ -39,8 +39,10 @@ export default function FormulaireConnexion() {
     }
   }
 
+  // method="post" : si le navigateur envoie le formulaire lui-même (React pas encore chargé, scripts bloqués), les
+  // champs partent dans le corps de la requête, jamais dans l'adresse (historique, journaux du serveur).
   return (
-    <form className="carte-connexion" onSubmit={envoyer} aria-labelledby="titre-connexion">
+    <form className="carte-connexion" method="post" onSubmit={envoyer} aria-labelledby="titre-connexion">
       <h1 id="titre-connexion">Uniwork Immo</h1>
       <p>Prospection foncière — SCoT tourangeau</p>
       {erreur && (
