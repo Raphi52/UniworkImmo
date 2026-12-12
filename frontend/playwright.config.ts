@@ -37,6 +37,8 @@ export default defineConfig({
     { name: "final", testMatch: /final\.spec\.ts/ },
     // Survol de la carte : rond et parcelle mis en évidence (carte, liste, clavier), infobulle, flèches au bord.
     { name: "survol", testMatch: /survol\.spec\.ts/ },
+    // Thèmes de couleur du menu du compte : Blanc, Noir, Bleu, Vert, Violet ; une capture par thème.
+    { name: "themes", testMatch: /themes\.spec\.ts/ },
   ],
   webServer: [
     {

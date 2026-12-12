@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { appel, lireJson } from "@/lib/api";
+import { THEMES, appliquerTheme, lireTheme, type IdTheme } from "@/lib/theme";
 import type { Moi } from "@/lib/types";
 import { Chevron, Fenetre } from "./Fenetre";
 import Icone, { type NomIcone } from "./Icone";
@@ -26,6 +27,12 @@ const PAGES: { href: string; libelle: string; icone: NomIcone }[] = [
 export default function EnTete({ moi, children }: { moi: Moi | null; children?: React.ReactNode }) {
   const chemin = usePathname();
   const router = useRouter();
+  // Thème choisi dans ce menu ; avant tout choix, celui que <html> porte déjà (le menu ne s'ouvre que dans le navigateur).
+  const [theme, setTheme] = useState<IdTheme | null>(null);
+  function choisirTheme(id: IdTheme) {
+    appliquerTheme(id);
+    setTheme(id);
+  }
   async function deconnecter() {
     try {
       await appel("/auth/deconnexion", { method: "POST" });
@@ -61,6 +68,25 @@ export default function EnTete({ moi, children }: { moi: Moi | null; children?: 
           contenu={() => (
             <div role="menu">
               <div className="titre-menu">Connecté · {moi?.role === "admin" ? "administrateur" : "utilisateur"}</div>
+              <hr />
+              {/* Le menu reste ouvert après un choix : on compare les thèmes d'un clic à l'autre. */}
+              <div className="titre-menu" id="titre-themes">Thème</div>
+              <div role="group" aria-labelledby="titre-themes">
+                {THEMES.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="menuitemradio"
+                    className="choix-theme"
+                    aria-checked={(theme ?? lireTheme()) === t.id}
+                    onClick={() => choisirTheme(t.id)}
+                  >
+                    <span className="echantillon-theme" data-theme={t.id} aria-hidden="true" />
+                    {t.libelle}
+                  </button>
+                ))}
+              </div>
+              <hr />
               <button type="button" role="menuitem" onClick={deconnecter}>
                 Se déconnecter
               </button>

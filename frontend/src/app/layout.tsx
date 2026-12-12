@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
+import { SCRIPT_THEME } from "@/lib/theme";
 
 export const metadata: Metadata = {
   title: "Uniwork Immo",
@@ -8,8 +9,12 @@ export const metadata: Metadata = {
 };
 
 export default function Racine({ children }: Readonly<{ children: React.ReactNode }>) {
+  // suppressHydrationWarning : SCRIPT_THEME pose data-theme sur <html> avant que React ne le reprenne.
   return (
-    <html lang="fr">
+    <html lang="fr" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_THEME }} />
+      </head>
       <body>{children}</body>
     </html>
   );

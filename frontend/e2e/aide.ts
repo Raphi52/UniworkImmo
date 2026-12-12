@@ -1,8 +1,27 @@
 // Gestes communs aux tests : connexion, attente de la carte, filtres du scénario de référence.
 import { expect, type Page } from "@playwright/test";
+import { crc32, deflateSync } from "node:zlib";
 import { lireCompte } from "./compte";
 
 export const TOURS = "37261";
+
+/** Image PNG de 1 × 1 px en niveau de gris `gris` (0-255) : tuile de fond unie servie à la place d'une tuile IGN. */
+export function pngUni(gris: number): Buffer {
+  const bloc = (type: string, donnees: Buffer) => {
+    const corps = Buffer.concat([Buffer.from(type, "ascii"), donnees]);
+    const entete = Buffer.alloc(4);
+    entete.writeUInt32BE(donnees.length);
+    const controle = Buffer.alloc(4);
+    controle.writeUInt32BE(crc32(corps));
+    return Buffer.concat([entete, corps, controle]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(1, 0); // largeur
+  ihdr.writeUInt32BE(1, 4); // hauteur
+  ihdr[8] = 8; // 8 bits, niveaux de gris (type 0)
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return Buffer.concat([signature, bloc("IHDR", ihdr), bloc("IDAT", deflateSync(Buffer.from([0, gris]))), bloc("IEND", Buffer.alloc(0))]);
+}
 
 export async function seConnecter(page: Page, suite = "/") {
   const { identifiant, mot_de_passe } = lireCompte();

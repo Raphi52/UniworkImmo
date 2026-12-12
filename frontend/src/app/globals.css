@@ -1,8 +1,13 @@
 /* Uniwork Immo — interface sobre : neutres, typographie nette ; la couleur ne porte que la note (carte, légende).
    Écran principal « Atlas » (/draft conv-393, « 1 · Trait fin ») : la carte prend tout l'écran, la barre des filtres,
-   la liste, les outils et la légende flottent dessus en blanc ; icônes au trait fin, un seul gris anthracite. */
+   la liste, les outils et la légende flottent dessus en blanc ; icônes au trait fin, un seul gris anthracite.
+   Thèmes (lib/theme.ts, menu du compte) : Blanc par défaut (:root), Noir, Bleu, Vert, Violet sur <html data-theme>.
+   Un thème ne change que l'habillage (fonds, textes, accent des boutons enfoncés et des infobulles) : la carte, ses
+   signes noir et blanc (--encre-carte) et l'échelle de couleur de la note restent les mêmes dans tous les thèmes. */
 
-:root {
+/* [data-theme="blanc"] : l'échantillon « Blanc » du menu reprend ces valeurs même quand la page est dans un autre thème. */
+:root, [data-theme="blanc"] {
+  color-scheme: light;
   --fond: #f5f5f3;
   --surface: #ffffff;
   --surface-2: #f0f0ed;
@@ -11,11 +16,21 @@
   --texte: #1b1b19;
   --texte-2: #52524c;
   --discret: #85857e;
-  --rayon: 8px;
+  --anthracite: #3d3d38;
+  /* Accent : bouton plein, bouton enfoncé, focus, cases cochées, infobulles ; --sur-accent écrit dessus. */
+  --accent: #1b1b19;
+  --accent-survol: #33332f;
+  --sur-accent: #ffffff;
+  --survol-ligne: #fafaf8;
+  --bord-ligne: #ececea;
+  --lueur: #e6e6e2;
   --ombre: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 8%);
   --ombre-flottante: 0 1px 2px rgb(0 0 0 / 8%), 0 6px 20px rgb(0 0 0 / 10%);
   --ombre-panneau: 0 2px 4px rgb(0 0 0 / 6%), 0 12px 32px rgb(0 0 0 / 14%);
-  --anthracite: #3d3d38;
+  /* Signes posés sur la carte (flèche du bord) : noirs et blancs comme les contours de Carte.tsx, quel que soit le thème. */
+  --encre-carte: #1b1b19;
+  --blanc-carte: #ffffff;
+  --rayon: 8px;
   --icone: 16px;
   --trait: 1.6;
   --police: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
@@ -23,6 +38,78 @@
   --barre: 52px;
   --liste: 400px;
   --fiche: 460px;
+}
+
+/* --- thèmes : mêmes variables que :root, liste et libellés dans lib/theme.ts --------------------- */
+[data-theme="noir"] {
+  color-scheme: dark;
+  --fond: #0f0f10;
+  --surface: #19191b;
+  --surface-2: #242427;
+  --bord: #2e2e32;
+  --bord-fort: #48484e;
+  --texte: #ededea;
+  --texte-2: #b4b4ae;
+  --discret: #8a8a84;
+  --anthracite: #cfcfca;
+  --accent: #ededea;
+  --accent-survol: #d2d2ce;
+  --sur-accent: #141415;
+  --survol-ligne: #202023;
+  --bord-ligne: #262629;
+  --lueur: #303034;
+  --ombre: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 40%);
+  --ombre-flottante: 0 1px 2px rgb(0 0 0 / 35%), 0 6px 20px rgb(0 0 0 / 45%);
+  --ombre-panneau: 0 2px 4px rgb(0 0 0 / 30%), 0 12px 32px rgb(0 0 0 / 55%);
+}
+/* Bleu, Vert, Violet : panneaux légèrement teintés (pas blancs) pour qu'on reconnaisse le thème d'un coup d'œil. */
+[data-theme="bleu"] {
+  --fond: #eaf1fb;
+  --surface: #f6f9ff;
+  --surface-2: #e6eefa;
+  --bord: #d8e1ee;
+  --bord-fort: #b3c2d8;
+  --texte: #132339;
+  --texte-2: #43556e;
+  --discret: #7788a0;
+  --anthracite: #2b4262;
+  --accent: #1d4ed8;
+  --accent-survol: #1e40af;
+  --survol-ligne: #eef3fc;
+  --bord-ligne: #e2e9f5;
+  --lueur: #dbe4f1;
+}
+[data-theme="vert"] {
+  --fond: #eaf4ed;
+  --surface: #f5fbf7;
+  --surface-2: #e3f0e7;
+  --bord: #d4e5d9;
+  --bord-fort: #aec9b6;
+  --texte: #12291b;
+  --texte-2: #415949;
+  --discret: #768b7d;
+  --anthracite: #294a34;
+  --accent: #15803d;
+  --accent-survol: #166534;
+  --survol-ligne: #ecf6ef;
+  --bord-ligne: #dfece3;
+  --lueur: #d9e8dd;
+}
+[data-theme="violet"] {
+  --fond: #f1eefb;
+  --surface: #f9f7ff;
+  --surface-2: #ece8fa;
+  --bord: #e0dbef;
+  --bord-fort: #c3bbdb;
+  --texte: #1f1836;
+  --texte-2: #524a6b;
+  --discret: #89829f;
+  --anthracite: #3c3160;
+  --accent: #6d28d9;
+  --accent-survol: #5b21b6;
+  --survol-ligne: #f2eefc;
+  --bord-ligne: #e7e2f5;
+  --lueur: #e1dbf0;
 }
 
 * { box-sizing: border-box; }
@@ -38,7 +125,7 @@ body {
 }
 button, input, select { font: inherit; color: inherit; }
 a { color: inherit; text-underline-offset: 2px; }
-:focus-visible { outline: 2px solid var(--texte); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mono { font-family: var(--mono); font-size: 12px; letter-spacing: -0.01em; }
 .discret { color: var(--discret); }
 .second { color: var(--texte-2); }
@@ -47,7 +134,7 @@ a { color: inherit; text-underline-offset: 2px; }
   display: block; flex: none; width: var(--icone); height: var(--icone); fill: none; stroke: var(--anthracite);
   stroke-width: var(--trait); stroke-linecap: round; stroke-linejoin: round;
 }
-.segment button[aria-pressed="true"] .icone, .bouton-plein .icone { stroke: #fff; }
+.segment button[aria-pressed="true"] .icone, .bouton-plein .icone { stroke: var(--sur-accent); }
 .visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* --- boutons ------------------------------------------------------------------------------------ */
@@ -58,8 +145,8 @@ a { color: inherit; text-underline-offset: 2px; }
 }
 .bouton:hover { background: var(--surface-2); }
 .bouton:disabled { opacity: 0.45; cursor: default; background: var(--surface); }
-.bouton-plein { background: var(--texte); border-color: var(--texte); color: #fff; }
-.bouton-plein:hover { background: #33332f; }
+.bouton-plein { background: var(--accent); border-color: var(--accent); color: var(--sur-accent); }
+.bouton-plein:hover { background: var(--accent-survol); }
 .bouton-discret { border-color: transparent; background: transparent; color: var(--texte-2); }
 .bouton-discret:hover { background: var(--surface-2); color: var(--texte); }
 .bouton-icone { width: 32px; padding: 0; justify-content: center; }
@@ -81,9 +168,9 @@ a { color: inherit; text-underline-offset: 2px; }
 .pastille:hover { background: var(--surface-2); }
 .pastille .icone { width: 15px; height: 15px; }
 .pastille .valeur { color: var(--texte-2); }
-.pastille[data-actif="true"] { border-color: var(--texte); background: var(--surface-2); }
+.pastille[data-actif="true"] { border-color: var(--accent); background: var(--surface-2); }
 .pastille[data-actif="true"] .valeur { color: var(--texte); font-weight: 550; }
-.pastille[aria-expanded="true"] { border-color: var(--texte); box-shadow: inset 0 0 0 1px var(--texte); }
+.pastille[aria-expanded="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .chevron { width: 10px; height: 10px; opacity: 0.6; }
 .separateur { width: 1px; height: 22px; background: var(--bord); margin: 0 2px; flex: none; }
 .segment { display: inline-flex; border: 1px solid var(--bord-fort); border-radius: 999px; padding: 2px; height: 30px; flex: none; }
@@ -93,7 +180,7 @@ a { color: inherit; text-underline-offset: 2px; }
 }
 .segment button:has(.icone) { padding-left: 7px; }
 .segment .icone { width: 15px; height: 15px; }
-.segment button[aria-pressed="true"] { background: var(--texte); color: #fff; }
+.segment button[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); }
 .barre-droite { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none; }
 /* Dernier geste de la bande (« Effacer » ou « Scénario de référence ») : épinglé au bord droit de la bande qui
    défile, entier et cliquable quelle que soit la longueur des pastilles (lot 9 : rogné en « Ef » par « Poids
@@ -115,10 +202,10 @@ a { color: inherit; text-underline-offset: 2px; }
 .champ { display: grid; gap: 4px; margin-bottom: 10px; }
 .champ > span, .legende-champ { font-size: 12px; color: var(--texte-2); }
 .saisie { height: 32px; padding: 0 10px; border: 1px solid var(--bord-fort); border-radius: 6px; background: var(--surface); width: 100%; }
-.saisie:focus { outline: none; border-color: var(--texte); box-shadow: 0 0 0 1px var(--texte); }
+.saisie:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .ligne-champs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .choix { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
-.choix input { margin: 0; accent-color: var(--texte); width: 15px; height: 15px; }
+.choix input { margin: 0; accent-color: var(--accent); width: 15px; height: 15px; }
 .choix small { color: var(--discret); }
 .groupe { border: 0; padding: 0; margin: 0 0 10px; }
 .groupe legend { font-size: 12px; color: var(--texte-2); margin-bottom: 2px; padding: 0; }
@@ -145,22 +232,22 @@ a { color: inherit; text-underline-offset: 2px; }
 .total .tri .icone { width: 14px; height: 14px; stroke: var(--discret); }
 .actions-liste { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .avertissement {
-  margin: 10px 0 0; padding: 8px 10px; border-left: 2px solid var(--texte); background: var(--surface-2);
+  margin: 10px 0 0; padding: 8px 10px; border-left: 2px solid var(--accent); background: var(--surface-2);
   font-size: 12.5px; color: var(--texte-2); border-radius: 0 6px 6px 0;
 }
 .lignes { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
 /* Ligne : liseré de la couleur de la note, note en grand chiffre, texte, case d'export au bout. */
 .ligne {
   display: grid; grid-template-columns: 4px 54px minmax(0, 1fr) 16px; gap: 10px; align-items: start; padding: 10px 14px 10px 0;
-  border-bottom: 1px solid #ececea; cursor: pointer; position: relative;
+  border-bottom: 1px solid var(--bord-ligne); cursor: pointer; position: relative;
 }
-.ligne:hover { background: #fafaf8; }
+.ligne:hover { background: var(--survol-ligne); }
 .ligne > div { min-width: 0; } /* colonne de texte : une note longue se coupe (…) au lieu d'élargir la ligne */
 .ligne[aria-selected="true"] { background: var(--surface-2); }
 /* Parcelle survolée sur la carte : sa ligne cerclée de noir, comme son contour sur la carte. */
 .ligne[data-survolee="oui"] { box-shadow: inset 0 0 0 2px var(--texte); }
-.ligne[data-survolee="oui"]:not([aria-selected="true"]) { background: #fafaf8; }
-.ligne input { margin: 3px 0 0; accent-color: var(--texte); width: 15px; height: 15px; }
+.ligne[data-survolee="oui"]:not([aria-selected="true"]) { background: var(--survol-ligne); }
+.ligne input { margin: 3px 0 0; accent-color: var(--accent); width: 15px; height: 15px; }
 .lisere-note { align-self: stretch; border-radius: 0 3px 3px 0; min-height: 38px; }
 .ligne[aria-selected="true"] .lisere-note { margin-right: -3px; } /* ligne choisie : liseré plus large (7 px) */
 .note-ligne { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; text-align: right; white-space: nowrap; }
@@ -175,11 +262,11 @@ a { color: inherit; text-underline-offset: 2px; }
 .fait { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .fait .icone { width: 14px; height: 14px; }
 /* Code de zone : libellé long du PLU en infobulle sous la ligne au survol (masqué à l'œil seulement sinon). */
-.code-zone { text-decoration: underline dotted rgb(0 0 0 / 45%); text-underline-offset: 3px; cursor: help; }
+.code-zone { text-decoration: underline dotted color-mix(in srgb, var(--texte) 45%, transparent); text-underline-offset: 3px; cursor: help; }
 .libelle-zone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .code-zone:hover .libelle-zone, .ligne:focus-visible .code-zone .libelle-zone {
   left: 0; top: calc(100% + 4px); z-index: 5; width: max-content; max-width: 100%; height: auto; overflow: visible; clip-path: none;
-  white-space: normal; padding: 5px 8px; border-radius: 5px; background: var(--texte); color: #fff; font-size: 12px; box-shadow: var(--ombre);
+  white-space: normal; padding: 5px 8px; border-radius: 5px; background: var(--accent); color: var(--sur-accent); font-size: 12px; box-shadow: var(--ombre);
 }
 .puces { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .puce { display: inline-flex; align-items: center; min-height: 20px; padding: 2px 7px; border-radius: 4px; background: var(--surface-2); font-size: 11.5px; color: var(--texte-2); } /* min-height : un texte sur deux lignes agrandit la puce au lieu de déborder au-dessus */
@@ -197,7 +284,7 @@ a { color: inherit; text-underline-offset: 2px; }
 .etat-erreur { text-align: left; margin: 16px; padding: 14px 16px; border: 1px solid var(--texte); border-radius: var(--rayon); }
 .etat-erreur h2::before { content: "⚠ "; }
 .squelette { padding: 12px 16px; border-bottom: 1px solid var(--bord); display: grid; grid-template-columns: 44px 1fr; gap: 10px; }
-.squelette i { display: block; height: 10px; border-radius: 4px; background: linear-gradient(90deg, var(--surface-2), #e6e6e2, var(--surface-2)); background-size: 200% 100%; animation: luire 1.2s ease-in-out infinite; }
+.squelette i { display: block; height: 10px; border-radius: 4px; background: linear-gradient(90deg, var(--surface-2), var(--lueur), var(--surface-2)); background-size: 200% 100%; animation: luire 1.2s ease-in-out infinite; }
 .squelette i:first-child { height: 26px; grid-row: span 2; }
 @keyframes luire { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .chargement-carte {
@@ -209,26 +296,26 @@ a { color: inherit; text-underline-offset: 2px; }
    noir, bouton qui ramène la carte sur elle. */
 .fleche-survol {
   position: absolute; z-index: 5; width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center;
-  background: var(--texte); border: 2px solid #fff; box-shadow: var(--ombre-flottante); pointer-events: none;
+  background: var(--encre-carte); border: 2px solid var(--blanc-carte); box-shadow: var(--ombre-flottante); pointer-events: none;
 }
 .fleche-survol[hidden] { display: none; }
-.fleche-survol .icone { stroke: #fff; width: 18px; height: 18px; stroke-width: 2.2; }
-.fleche-survol[data-vers="selection"] { background: #fff; border-color: var(--texte); pointer-events: auto; cursor: pointer; }
-.fleche-survol[data-vers="selection"] .icone { stroke: var(--texte); }
-.fleche-survol[data-vers="selection"]:hover { background: var(--surface-2); }
+.fleche-survol .icone { stroke: var(--blanc-carte); width: 18px; height: 18px; stroke-width: 2.2; }
+.fleche-survol[data-vers="selection"] { background: var(--blanc-carte); border-color: var(--encre-carte); pointer-events: auto; cursor: pointer; }
+.fleche-survol[data-vers="selection"] .icone { stroke: var(--encre-carte); }
+.fleche-survol[data-vers="selection"]:hover { background: #f0f0ed; }
 /* Infobulle de la parcelle sous la souris (Carte.tsx, placerInfobulle) : commune et référence en gras, puis rang,
    note et suivi ; transparente à la souris. */
 .infobulle-carte {
-  position: absolute; z-index: 6; padding: 5px 9px; border-radius: 5px; background: var(--texte); color: #fff;
+  position: absolute; z-index: 6; padding: 5px 9px; border-radius: 5px; background: var(--accent); color: var(--sur-accent);
   font-size: 12px; line-height: 1.4; white-space: nowrap; pointer-events: none; box-shadow: var(--ombre);
 }
 .infobulle-carte strong { display: block; font-weight: 650; }
-.infobulle-carte span { display: block; color: rgb(255 255 255 / 78%); }
+.infobulle-carte span { display: block; color: color-mix(in srgb, var(--sur-accent) 78%, transparent); }
 .infobulle-carte[hidden] { display: none; }
 
 /* --- carte : légende et choix du fond ----------------------------------------------------------- */
 .legende {
-  position: absolute; z-index: 4; left: 12px; bottom: 28px; padding: 10px 12px; background: rgb(255 255 255 / 94%);
+  position: absolute; z-index: 4; left: 12px; bottom: 28px; padding: 10px 12px; background: color-mix(in srgb, var(--surface) 94%, transparent);
   border: 1px solid var(--bord); border-radius: var(--rayon); font-size: 12px; min-width: 210px; box-shadow: var(--ombre);
 }
 .legende summary { margin: 0; font-size: 12px; font-weight: 600; cursor: pointer; list-style: none; display: flex; align-items: center; gap: 7px; }
@@ -258,8 +345,14 @@ a { color: inherit; text-underline-offset: 2px; }
 .fonds { position: absolute; z-index: 4; right: 12px; top: 12px; }
 .fonds .segment { background: var(--surface); box-shadow: var(--ombre); border-color: var(--bord); }
 .lien-autour .icone { width: 15px; height: 15px; }
-.maplibregl-ctrl-attrib { font-size: 11px; }
+/* Crédits de la carte : texte sombre sur leur fond blanc de MapLibre dans tous les thèmes (en Noir, le texte clair
+   hérité de la page les rendait invisibles ; les liens ont déjà leur couleur dans maplibre-gl.css). */
+.maplibregl-ctrl-attrib { font-size: 11px; color: rgb(0 0 0 / 75%); }
 .maplibregl-ctrl-top-right { top: 50px; }
+/* Thème Noir : boutons de zoom de MapLibre sur la surface du thème, leurs pictogrammes (images noires) inversés. */
+[data-theme="noir"] .maplibregl-ctrl-group { background: var(--surface); }
+[data-theme="noir"] .maplibregl-ctrl-group button + button { border-top-color: var(--bord); }
+[data-theme="noir"] .maplibregl-ctrl-group .maplibregl-ctrl-icon { filter: invert(1); }
 
 /* --- fiche -------------------------------------------------------------------------------------- */
 .fiche {
@@ -310,7 +403,7 @@ a { color: inherit; text-underline-offset: 2px; }
 .curseur { display: grid; grid-template-columns: 1fr 44px; gap: 2px 10px; align-items: center; margin-bottom: 8px; }
 .curseur label { font-size: 12.5px; }
 .curseur output { text-align: right; font-weight: 600; font-size: 13px; }
-.curseur input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--texte); margin: 0; }
+.curseur input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 0; }
 .somme-poids { font-size: 12px; color: var(--discret); margin: 2px 0 10px; }
 
 /* --- menus -------------------------------------------------------------------------------------- */
@@ -320,6 +413,15 @@ a { color: inherit; text-underline-offset: 2px; }
 .menu button:hover:not(:disabled) { background: var(--surface-2); }
 .menu button:disabled { color: var(--discret); cursor: default; }
 .menu hr { border: 0; border-top: 1px solid var(--bord); margin: 4px 0; }
+/* Choix du thème (menu du compte) : échantillon (fond du thème, accent en diagonale), libellé, coche sur le thème
+   affiché. L'échantillon porte data-theme : il prend les variables de son thème, pas celles de la page. */
+.menu .choix-theme { justify-content: flex-start; align-items: center; }
+.menu .choix-theme[aria-checked="true"] { font-weight: 600; }
+.menu .choix-theme[aria-checked="true"]::after { content: "✓"; margin-left: auto; }
+.echantillon-theme {
+  width: 16px; height: 16px; border-radius: 50%; flex: none; border: 1px solid var(--bord-fort);
+  background: linear-gradient(135deg, var(--fond) 50%, var(--accent) 50%);
+}
 .message-export { font-size: 12px; color: var(--texte-2); margin-top: 8px; }
 
 /* --- connexion ---------------------------------------------------------------------------------- */
@@ -364,7 +466,7 @@ a { color: inherit; text-underline-offset: 2px; }
 .suivi-ligne { display: flex; align-items: center; gap: 5px; margin-top: 5px; font-size: 12px; min-width: 0; }
 .suivi-ligne .second { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .puce-nouveau {
-  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; background: var(--texte); color: #fff;
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; background: var(--accent); color: var(--sur-accent);
   font-size: 10.5px; font-weight: 650; letter-spacing: 0.03em; text-transform: uppercase;
 }
 .bloc-suivi { border: 1px solid var(--bord); border-radius: var(--rayon); padding: 10px 12px; margin: 0 0 14px; background: var(--surface); }
@@ -378,7 +480,7 @@ a { color: inherit; text-underline-offset: 2px; }
   border-radius: 6px; background: var(--surface); cursor: pointer; font-weight: 500; white-space: nowrap;
 }
 .statuts button:hover { background: var(--surface-2); }
-.statuts button[aria-pressed="true"] { border-color: var(--texte); box-shadow: inset 0 0 0 1px var(--texte); background: var(--surface-2); font-weight: 650; }
+.statuts button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--surface-2); font-weight: 650; }
 .zone-texte { height: auto; min-height: 64px; padding: 7px 10px; resize: vertical; font: inherit; line-height: 1.4; }
 .bloc-suivi-pied { display: flex; gap: 6px; flex-wrap: wrap; }
 .message-suivi { margin: 8px 0 0; font-size: 12px; color: var(--texte-2); }
@@ -389,7 +491,7 @@ a { color: inherit; text-underline-offset: 2px; }
 .bouton-recherches { gap: 6px; }
 .badge-nouveaux {
   display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
-  background: var(--texte); color: #fff; font-size: 11.5px; font-weight: 650; white-space: nowrap;
+  background: var(--accent); color: var(--sur-accent); font-size: 11.5px; font-weight: 650; white-space: nowrap;
 }
 .menu-recherches { width: 360px; max-width: calc(100vw - 16px); }
 .liste-recherches { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow: auto; }
@@ -405,10 +507,10 @@ a { color: inherit; text-underline-offset: 2px; }
    largeur, fond transparent) ne vaut que pour les entrées. */
 .menu .recherche-item > .bouton-icone { flex: none; width: 32px; justify-content: center; padding: 0; color: var(--discret); }
 .menu .enregistrer-recherche button.bouton-plein {
-  width: 100%; justify-content: center; height: 34px; background: var(--texte); border: 1px solid var(--texte); color: #fff; font-weight: 600;
+  width: 100%; justify-content: center; height: 34px; background: var(--accent); border: 1px solid var(--accent); color: var(--sur-accent); font-weight: 600;
 }
-.menu .enregistrer-recherche button.bouton-plein:hover:not(:disabled) { background: #33332f; }
-.menu .enregistrer-recherche button.bouton-plein:disabled { color: #fff; opacity: 0.4; }
+.menu .enregistrer-recherche button.bouton-plein:hover:not(:disabled) { background: var(--accent-survol); }
+.menu .enregistrer-recherche button.bouton-plein:disabled { color: var(--sur-accent); opacity: 0.4; }
 .bandeau-recherche b { color: var(--texte); }
 
 .bascule-vue { display: none; }

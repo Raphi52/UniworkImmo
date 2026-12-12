@@ -45,7 +45,12 @@ npx playwright test --project=parcours      # parcours métier sur la base local
 npx playwright test --project=captures      # captures d'écran dans docs\captures\
 npx playwright test --project=quotidien     # suivi, recherches enregistrées, fiche PDF (captures 17 à 22)
 npx playwright test --project=mobile        # téléphone 390 × 844, « autour de moi » (captures 23 à 29)
+npx playwright test --project=themes        # thèmes Blanc, Noir, Bleu, Vert, Violet (captures dans test-results)
 ```
+
+**Thèmes** : menu du compte (nom de l'utilisateur, en haut à droite) → Thème : Blanc (par défaut), Noir, Bleu,
+Vert ou Violet. Le choix vaut tout de suite, sur toutes les pages, et reste gardé dans ce navigateur. La carte et
+l'échelle de couleur de la note ne changent pas d'un thème à l'autre.
 
 Playwright lance l'API et l'interface compilée s'ils ne tournent pas déjà, et crée une fois le compte
 `recette-e2e` (mot de passe aléatoire dans `.local\e2e-compte.json`, ignoré par git).

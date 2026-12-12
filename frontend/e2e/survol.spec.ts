@@ -8,9 +8,8 @@
 // Lancer : npx playwright test --project=survol
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
-import { crc32, deflateSync } from "node:zlib";
 import { decouperId } from "../src/lib/format";
-import { CORPS_REFERENCE, attendreCarte, attendreListe, saisirScenarioReference, seConnecter } from "./aide";
+import { CORPS_REFERENCE, attendreCarte, attendreListe, pngUni, saisirScenarioReference, seConnecter } from "./aide";
 import { nettoyerCompte } from "./quotidien-aide";
 
 type PointApi = [string, number, number, number]; // id, note, lon, lat
@@ -20,22 +19,6 @@ type PointApi = [string, number, number, number]; // id, note, lon, lat
  * serveur de l'IGN, dont des tuiles sont restées sans réponse dans le navigateur de test le 12/12/2026 (la carte n'était
  * alors jamais « au repos »), et l'écart de pixels mesuré ne vient que de la mise en évidence.
  */
-function pngUni(gris: number): Buffer {
-  const bloc = (type: string, donnees: Buffer) => {
-    const corps = Buffer.concat([Buffer.from(type, "ascii"), donnees]);
-    const entete = Buffer.alloc(4);
-    entete.writeUInt32BE(donnees.length);
-    const controle = Buffer.alloc(4);
-    controle.writeUInt32BE(crc32(corps));
-    return Buffer.concat([entete, corps, controle]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(1, 0); // largeur
-  ihdr.writeUInt32BE(1, 4); // hauteur
-  ihdr[8] = 8; // 8 bits, niveaux de gris (type 0)
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  return Buffer.concat([signature, bloc("IHDR", ihdr), bloc("IDAT", deflateSync(Buffer.from([0, gris]))), bloc("IEND", Buffer.alloc(0))]);
-}
 const FOND = pngUni(0xe8);
 
 /** Rectangle de la carte laissé libre par la barre, la liste et la fiche flottantes (--carte-haut, -gauche, -droite). */
