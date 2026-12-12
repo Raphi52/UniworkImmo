@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { lireJson } from "@/lib/api";
+import { lireJson, nouvelleAction, type Geste, type OrigineFiche } from "@/lib/api";
 import { depuisApi, filtresVides, nbFiltresActifs, versApi, type EtatFiltres } from "@/lib/filtres";
 import { date, nombre } from "@/lib/format";
 import { POIDS_DEFAUT, memesPoids } from "@/lib/poids";
@@ -86,7 +86,10 @@ export default function Explorateur() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [ligneSurvolee, setLigneSurvolee] = useState<string | null>(null); // mise en évidence sur la carte
   const [parcelleSurvolee, setParcelleSurvolee] = useState<string | null>(null); // souris sur la carte : ligne mise en évidence
-  const [ficheId, setFicheId] = useState<string | null>(null);
+  const [fiche, setFiche] = useState<(Geste & { id: string }) | null>(null); // fiche ouverte et geste qui l'a ouverte
+  // Dernière validation volontaire de filtres : son identifiant suit la requête qu'elle produit (clé des filtres), page 1.
+  // Page suivante, poids déplacés (reclassement), relance et recherche enregistrée rouverte n'en portent pas.
+  const [gesteRecherche, setGesteRecherche] = useState<{ cle: string; action: string } | null>(null);
   const [centrage, setCentrage] = useState<Centrage | null>(null);
   const [suivis, setSuivis] = useState<SuiviCarte[]>([]);
   const [versionSuivi, setVersionSuivi] = useState(0);
@@ -129,7 +132,8 @@ export default function Explorateur() {
     if (!cleRecherche) return;
     const ctrl = new AbortController();
     const filtres = JSON.parse(cleCorps);
-    lireJson<ReponseRecherche>("/parcelles/search", { method: "POST", json: { ...filtres, page, taille: TAILLE }, signal: ctrl.signal })
+    const action = page === 1 && gesteRecherche?.cle === cleCorps ? gesteRecherche.action : undefined;
+    lireJson<ReponseRecherche>("/parcelles/search", { method: "POST", json: { ...filtres, page, taille: TAILLE }, signal: ctrl.signal, action })
       .then((r) => {
         setRecherche({ cle: cleRecherche, valeur: r });
         setDerniere(r);
@@ -170,21 +174,29 @@ export default function Explorateur() {
   // Une seule échelle de couleur pour la carte (tuiles et points), la liste et la fiche : celle de tout le résultat.
   const { echelle, choisir: choisirEchelle } = useEchelleDuResultat(points);
 
-  const choisirLigne = useCallback((l: Ligne) => {
-    setActiveId(l.id);
-    setFicheId(l.id);
-    setCentrage({ lon: l.lon, lat: l.lat, cle: Date.now() });
+  // Un geste d'ouverture par parcelle : la fiche déjà ouverte garde le sien (rien de plus n'est compté).
+  const ouvrirFiche = useCallback((id: string, origine: OrigineFiche) => {
+    setFiche((f) => (f?.id === id ? f : { id, action: nouvelleAction(), origine }));
   }, []);
+
+  const choisirLigne = useCallback(
+    (l: Ligne) => {
+      setActiveId(l.id);
+      ouvrirFiche(l.id, "liste");
+      setCentrage({ lon: l.lon, lat: l.lat, cle: Date.now() });
+    },
+    [ouvrirFiche],
+  );
 
   // Clic sur la carte : la liste va à la page de la parcelle (son rang dans le résultat) et la fiche s'ouvre.
   const cliquerCarte = useCallback(
-    (id: string) => {
+    (id: string, origine: OrigineFiche) => {
       setActiveId(id);
-      setFicheId(id);
+      ouvrirFiche(id, origine);
       const rang = rangs.get(id);
       if (rang != null) allerPage(Math.floor(rang / TAILLE) + 1);
     },
-    [rangs, allerPage],
+    [rangs, allerPage, ouvrirFiche],
   );
 
   const cocher = useCallback(
@@ -197,13 +209,17 @@ export default function Explorateur() {
     [cochees, cleCorps],
   );
 
-  const fermerFiche = useCallback(() => setFicheId(null), []);
+  const fermerFiche = useCallback(() => setFiche(null), []);
 
-  // Filtres changés à la main : la recherche enregistrée ouverte ne décrit plus l'écran.
-  const appliquerFiltres = useCallback((e: EtatFiltres) => {
-    setEtat(e);
-    setOuverte(null);
-  }, []);
+  // Filtres changés à la main : la recherche enregistrée ouverte ne décrit plus l'écran. Validation volontaire : un geste.
+  const appliquerFiltres = useCallback(
+    (e: EtatFiltres) => {
+      setEtat(e);
+      setOuverte(null);
+      setGesteRecherche({ cle: JSON.stringify(versApi(e, poidsActifs)), action: nouvelleAction() });
+    },
+    [poidsActifs],
+  );
   const changerPoids = useCallback((p: Poids) => {
     setPoids(p);
     setOuverte(null);
@@ -214,7 +230,7 @@ export default function Explorateur() {
       const { etat: e, poids: p } = depuisApi(v.recherche.filtres);
       setEtat(e);
       setPoids(p ?? poidsDefaut);
-      setFicheId(null);
+      setFiche(null);
       setVue("liste");
       setOuverte({ nom: v.recherche.nom, nouveaux: new Set(v.nouveaux_ids), precedente: v.recherche.derniere_visite, causes: causes(v.recherche) });
     },
@@ -372,7 +388,7 @@ export default function Explorateur() {
             suivis={suivisCarte}
             communes={communes}
           />
-          {ficheId && <Fiche id={ficheId} poids={poidsActifs} fermer={fermerFiche} suiviChange={suiviChange} />}
+          {fiche && <Fiche id={fiche.id} ouverture={fiche} poids={poidsActifs} fermer={fermerFiche} suiviChange={suiviChange} />}
         </div>
       </div>
     </div>

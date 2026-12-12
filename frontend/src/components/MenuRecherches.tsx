@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { appel, lireJson } from "@/lib/api";
+import { appel, lireJson, nouvelleAction } from "@/lib/api";
 import { date, nombre } from "@/lib/format";
 import type { Filtres, RechercheEnregistree, Visite } from "@/lib/types";
 import { Chevron, Fenetre } from "./Fenetre";
@@ -73,7 +73,7 @@ export default function MenuRecherches({
     if (!filtres || !nom.trim()) return;
     setEnCours(true);
     try {
-      await lireJson<RechercheEnregistree>("/recherches", { method: "POST", json: { nom: nom.trim(), filtres } });
+      await lireJson<RechercheEnregistree>("/recherches", { method: "POST", json: { nom: nom.trim(), filtres }, action: nouvelleAction() });
       setNom("");
       recharger();
       fermer();
@@ -87,7 +87,8 @@ export default function MenuRecherches({
   async function visiter(r: RechercheEnregistree, fermer: () => void) {
     setEnCours(true);
     try {
-      const v = await lireJson<Visite>(`/recherches/${r.id}/visite`, { method: "POST" });
+      // Seule la réouverture compte (saved_open) : la recherche que ses filtres relancent n'est pas une validation.
+      const v = await lireJson<Visite>(`/recherches/${r.id}/visite`, { method: "POST", action: nouvelleAction() });
       ouvrir({ ...v, recherche: { ...v.recherche, publications: r.publications, derniere_visite: r.derniere_visite } });
       recharger();
       fermer();

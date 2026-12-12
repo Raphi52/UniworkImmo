@@ -7,8 +7,10 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path, Response
 
 from app import recherches_enregistrees as re_
+from app import usage
 from app.dependances import REPONSES_AUTH, Conn, Connecte
 from app.recherche import CommunesInconnues
+from app.routes.usage import ActionId
 from app.schemas import Erreur, RechercheEnregistree, RechercheEnregistreeEntree, Visite
 
 routeur = APIRouter(tags=["recherches enregistrées"])
@@ -45,11 +47,14 @@ def lister(u: Connecte, conn: Conn) -> list[RechercheEnregistree]:
               description=f"La création compte comme une visite : le résultat du jour est photographié. Au plus "
                           f"{re_.MAX_PAR_COMPTE} recherches par utilisateur, noms uniques.",
               responses={**REPONSES_AUTH, **R409, **R422})
-def creer(corps: RechercheEnregistreeEntree, u: Connecte, conn: Conn) -> RechercheEnregistree:
+def creer(corps: RechercheEnregistreeEntree, u: Connecte, conn: Conn, action_id: ActionId = None,
+          ) -> RechercheEnregistree:
     try:
         sortie = re_.creer(conn, u.id, corps.nom, corps.filtres)
     except (re_.NomDejaPris, re_.TropDeRecherches, CommunesInconnues) as exc:
         raise _erreurs(exc) from exc
+    if action_id is not None:  # validé avec la création, jamais sans elle
+        usage.enregistrer(conn, u, "saved_create", action_id)
     conn.commit()
     return RechercheEnregistree(**sortie)
 
@@ -84,10 +89,13 @@ def supprimer(recherche_id: ID, u: Connecte, conn: Conn) -> Response:
                           f"liste, {re_.MAX_NOUVEAUX_IDS} au plus), puis photographie le résultat du jour : le "
                           "compte repart de zéro. " + DESCRIPTION_NOUVEAUX,
               responses={**REPONSES_AUTH, **R404})
-def visiter(recherche_id: ID, u: Connecte, conn: Conn) -> Visite:
+def visiter(recherche_id: ID, u: Connecte, conn: Conn, action_id: ActionId = None) -> Visite:
     try:
         sortie = re_.visiter(conn, u.id, recherche_id)
     except re_.RechercheIntrouvable as exc:
         raise _erreurs(exc) from exc
+    # Seul saved_open compte : la recherche que l'interface relance ensuite n'est pas une validation de filtres.
+    if action_id is not None:
+        usage.enregistrer(conn, u, "saved_open", action_id)
     conn.commit()
     return Visite(**sortie)

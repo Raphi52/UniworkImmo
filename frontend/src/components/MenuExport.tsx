@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { appel } from "@/lib/api";
+import { nouvelleAction, telecharger as telechargerFichier } from "@/lib/api";
 import { nombre } from "@/lib/format";
 import type { Filtres } from "@/lib/types";
 import { Chevron, Fenetre } from "./Fenetre";
@@ -9,18 +9,13 @@ import Icone from "./Icone";
 
 type Format = "csv" | "xlsx";
 
-/** Télécharge l'export de l'API (mêmes filtres, colonnes, tri et version que la recherche). */
+/** Télécharge l'export de l'API (mêmes filtres, colonnes, tri et version que la recherche) : un geste, un export compté. */
 async function telecharger(filtres: Filtres, format: Format, selection: string[] | null): Promise<number> {
-  const r = await appel("/exports", { method: "POST", json: { filtres, format, ...(selection ? { selection } : {}) } });
-  const nom = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? `uniwork-parcelles.${format}`;
-  const url = URL.createObjectURL(await r.blob());
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = nom;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  const r = await telechargerFichier("/exports", `uniwork-parcelles.${format}`, {
+    method: "POST",
+    json: { filtres, format, ...(selection ? { selection } : {}) },
+    action: nouvelleAction(),
+  });
   return Number(r.headers.get("X-Uniwork-Total") ?? "0");
 }
 

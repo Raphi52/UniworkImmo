@@ -17,18 +17,26 @@ from app.recherche import (
     construire, couverture_resumee, executer, pages, points, poids_effectifs, poids_sortie, version_donnees,
 )
 from app.reglages import reglages
+from app.routes import usage as route_usage
+from app.routes.usage import ActionId, OrigineFiche, emettre
 from app.schemas import (
     DemandeProches, Erreur, ExportDemande, Fiche, Filtres, IdParcelle, Poids, Recherche, ReponsePoints,
     ReponseProches, ReponseRecherche,
 )
 
 routeur = APIRouter(tags=["parcelles"])
+# POST /usage/evenement (geste visuel de la carte) : monté ici, main.py ne listant que les routeurs de domaine.
+routeur.include_router(route_usage.routeur)
 
 REPONSE_422 = {422: {"model": Erreur, "description": "Filtre invalide ou commune non importée"}}
 POINTS_MAX = 50_000
 PoidsRequete = Annotated[str | None, Query(max_length=400, description=(
     'Jeu de poids en JSON, mêmes champs que `poids` de la recherche, ex. {"surface_utile": 30, '
     '"absence_bati": 25, "risques": 20, "forme": 10, "marche": 15, "penalite_inconnu": 8} ; absent = defaut-v1'))]
+
+OrigineRequete = Annotated[OrigineFiche | None, Query(description=(
+    "D'où la fiche est ouverte (statistiques d'usage, avec l'en-tête X-Action-Id) : liste, carte, suivi (signe d'une "
+    "parcelle suivie sur la carte) ou autre ; absent = autre"))]
 
 EchelleRequete = Annotated[str | None, Query(max_length=120, description=(
     "Échelle de couleur relative au résultat : une classe « min-max » par « ; », de la plus basse à la plus haute, "
@@ -94,17 +102,21 @@ def _avertissements(f: Filtres, ctx: Contexte) -> list[str]:
         "version des données et l'état de couverture des communes interrogées."),
     responses={**REPONSES_AUTH, **REPONSE_422},
 )
-def rechercher(demande: Recherche, u: Connecte, conn: Conn) -> ReponseRecherche:
+def rechercher(demande: Recherche, u: Connecte, conn: Conn, action_id: ActionId = None) -> ReponseRecherche:
     ctx = _contexte(conn, demande)
     poids = poids_effectifs(demande.poids)
     requete = construire(demande, ctx, poids, compte_id=u.id)
     total, resultats = executer(conn, requete, demande.taille, (demande.page - 1) * demande.taille)
-    return ReponseRecherche(
+    reponse = ReponseRecherche(
         total=total, page=demande.page, taille=demande.taille, pages=pages(total, demande.taille), tri=TRI,
         mode=demande.mode, tolerance_couverture_pct=TOLERANCE_COUVERTURE_PCT, colonnes=COLONNES,
         resultats=resultats, version=version_donnees(conn, ctx.communes, poids), poids=poids_sortie(poids),
         couverture=couverture_resumee(ctx), avertissements=_avertissements(demande, ctx),
         suivis=suivi.pour_ids(conn, u.id, [l["id"] for l in resultats]))
+    # Validation volontaire de filtres (en-tête X-Action-Id) : jamais une page suivante, des poids déplacés ni une relance.
+    if action_id is not None and demande.page == 1:
+        emettre(conn, u, "search_run", action_id, resultat_vide=total == 0)
+    return reponse
 
 
 @routeur.post(
@@ -137,8 +149,13 @@ def points_resultat(filtres: Filtres, u: Connecte, conn: Conn) -> Response:
                422: {"model": Erreur, "description": "Identifiant ou poids invalide"}},
 )
 def fiche(parcelle_id: Annotated[IdParcelle, Path(description="Identifiant cadastral, 14 caractères")],
-          u: Connecte, conn: Conn, poids: PoidsRequete = None) -> Fiche:
-    return Fiche(**_fiche(conn, parcelle_id, poids), suivi=suivi.lire(conn, u.id, parcelle_id))
+          u: Connecte, conn: Conn, poids: PoidsRequete = None, origine: OrigineRequete = None,
+          action_id: ActionId = None) -> Fiche:
+    sortie = Fiche(**_fiche(conn, parcelle_id, poids), suivi=suivi.lire(conn, u.id, parcelle_id))
+    # Ouverture voulue (en-tête X-Action-Id) : jamais un préchargement ni la même fiche relue avec d'autres poids.
+    if action_id is not None:
+        emettre(conn, u, "fiche_open", action_id, origine=origine or "autre")
+    return sortie
 
 
 @routeur.get(
@@ -159,7 +176,8 @@ def fiche(parcelle_id: Annotated[IdParcelle, Path(description="Identifiant cadas
                422: {"model": Erreur, "description": "Identifiant, poids ou échelle invalide"}},
 )
 def fiche_en_pdf(parcelle_id: Annotated[IdParcelle, Path(description="Identifiant cadastral, 14 caractères")],
-                 u: Connecte, conn: Conn, poids: PoidsRequete = None, echelle: EchelleRequete = None) -> Response:
+                 u: Connecte, conn: Conn, poids: PoidsRequete = None, echelle: EchelleRequete = None,
+                 action_id: ActionId = None) -> Response:
     try:
         classes = fiche_pdf.lire_echelle(echelle)
     except ValueError as exc:
@@ -167,8 +185,11 @@ def fiche_en_pdf(parcelle_id: Annotated[IdParcelle, Path(description="Identifian
     donnees = _fiche(conn, parcelle_id, poids)
     edition = datetime.now().astimezone()
     contenu = fiche_pdf.produire(conn, donnees, suivi.lire(conn, u.id, parcelle_id), edition, classes)
-    return Response(content=contenu, media_type="application/pdf", headers={
+    reponse = Response(content=contenu, media_type="application/pdf", headers={
         "Content-Disposition": f'attachment; filename="{fiche_pdf.nom_fichier(donnees, edition)}"'})
+    if action_id is not None:
+        emettre(conn, u, "pdf_created", action_id)
+    return reponse
 
 
 @routeur.post(
@@ -215,7 +236,7 @@ def proches(demande: DemandeProches, u: Connecte, conn: Conn) -> ReponseProches:
         413: {"model": Erreur, "description": "Trop de lignes : affiner les filtres"},
     },
 )
-def exporter(demande: ExportDemande, u: Connecte, conn: Conn) -> Response:
+def exporter(demande: ExportDemande, u: Connecte, conn: Conn, action_id: ActionId = None) -> Response:
     f = demande.filtres
     ctx = _contexte(conn, f)
     poids = poids_effectifs(f.poids)
@@ -232,8 +253,11 @@ def exporter(demande: ExportDemande, u: Connecte, conn: Conn) -> Response:
         contenu = ecrire_xlsx(resultats, version["donnees"], f.model_dump(mode="json", exclude_none=True), total,
                               demande.selection is not None)
     nom = f"uniwork-parcelles-{datetime.now():%Y%m%d-%H%M%S}.{demande.format}"
-    return Response(content=contenu, media_type=TYPES[demande.format], headers={
+    reponse = Response(content=contenu, media_type=TYPES[demande.format], headers={
         "Content-Disposition": f'attachment; filename="{nom}"',
         "X-Uniwork-Total": str(total), "X-Uniwork-Version-Donnees": version["donnees"],
         "X-Uniwork-Poids": poids.version,
     })
+    if action_id is not None:
+        emettre(conn, u, "list_export", action_id)
+    return reponse

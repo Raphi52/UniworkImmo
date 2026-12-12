@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { lireJson } from "@/lib/api";
+import { lireJson, nouvelleAction, type Geste, type OrigineFiche } from "@/lib/api";
 import { m2, nombre, reference } from "@/lib/format";
 import type { Commune, Filtres, LigneProche, Point, RechercheEnregistree, ReponseProches, Suivi, SuiviCarte } from "@/lib/types";
 import BadgeNote, { EchelleNote, useEchelleDuResultat } from "./BadgeNote";
@@ -98,7 +98,8 @@ export default function AutourDeMoi() {
   const [masquerEcartees, setMasquerEcartees] = useState(true);
   const [reponse, setReponse] = useState<{ cle: string; valeur?: ReponseProches; erreur?: string } | null>(null);
   const [essai, setEssai] = useState(0);
-  const [ficheId, setFicheId] = useState<string | null>(null);
+  const [fiche, setFiche] = useState<(Geste & { id: string }) | null>(null); // fiche ouverte et geste qui l'a ouverte
+  const ficheId = fiche?.id ?? null;
   const [centrage, setCentrage] = useState<Centrage | null>(null);
   const [suivis, setSuivis] = useState<SuiviCarte[]>([]);
   const [versionSuivi, setVersionSuivi] = useState(0);
@@ -210,11 +211,17 @@ export default function AutourDeMoi() {
   const points = useMemo<Point[] | null>(() => resultat?.resultats.map((l) => [l.id, l.note, l.lon, l.lat] as Point) ?? null, [resultat]);
   const position = useMemo<[number, number] | null>(() => (origine ? [origine.lon, origine.lat] : null), [origine]);
 
-  const choisir = useCallback((l: LigneProche) => {
-    setFicheId(l.id);
-    setCentrage({ lon: l.lon, lat: l.lat, cle: Date.now() });
+  // Un geste d'ouverture par parcelle : la fiche déjà ouverte garde le sien (statistiques d'usage).
+  const ouvrirFiche = useCallback((id: string, depuis: OrigineFiche) => {
+    setFiche((f) => (f?.id === id ? f : { id, action: nouvelleAction(), origine: depuis }));
   }, []);
-  const cliquerCarte = useCallback((id: string) => setFicheId(id), []);
+  const choisir = useCallback(
+    (l: LigneProche) => {
+      ouvrirFiche(l.id, "liste");
+      setCentrage({ lon: l.lon, lat: l.lat, cle: Date.now() });
+    },
+    [ouvrirFiche],
+  );
   const suiviChange = useCallback(
     (id: string, s: Suivi | null) => {
       setReponse((r) => {
@@ -341,7 +348,7 @@ export default function AutourDeMoi() {
             emprise={null}
             centrage={centrage}
             chargement={chargement}
-            surClic={cliquerCarte}
+            surClic={ouvrirFiche}
             suivis={suivis}
             communes={communes}
             position={position}
@@ -353,12 +360,13 @@ export default function AutourDeMoi() {
           {resultat && <p className="version">Tri : {resultat.tri}.</p>}
         </section>
       </div>
-      {ficheId && (
+      {fiche && (
         <div className="fiche-flottante">
           <Fiche
-            id={ficheId}
+            id={fiche.id}
+            ouverture={fiche}
             poids={filtres?.poids ?? null}
-            fermer={() => setFicheId(null)}
+            fermer={() => setFiche(null)}
             suiviChange={suiviChange}
             avant={
               ligneFiche && origine ? (

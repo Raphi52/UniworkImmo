@@ -15,10 +15,11 @@ export function libelleStatut(s: StatutSuivi): string {
   return STATUTS.find((x) => x.code === s)?.libelle ?? s;
 }
 
-export function poserSuivi(id: string, statut: StatutSuivi, note_libre: string): Promise<Suivi> {
-  return lireJson<Suivi>(`/suivi/${encodeURIComponent(id)}`, { method: "PUT", json: { statut, note_libre } });
+/** `action` : identifiant du geste (nouvelleAction) ; l'API ne compte qu'une modification effective. */
+export function poserSuivi(id: string, statut: StatutSuivi, note_libre: string, action?: string): Promise<Suivi> {
+  return lireJson<Suivi>(`/suivi/${encodeURIComponent(id)}`, { method: "PUT", json: { statut, note_libre }, action });
 }
 
-export async function retirerSuivi(id: string): Promise<void> {
-  await appel(`/suivi/${encodeURIComponent(id)}`, { method: "DELETE" });
+export async function retirerSuivi(id: string, action?: string): Promise<void> {
+  await appel(`/suivi/${encodeURIComponent(id)}`, { method: "DELETE", action });
 }

@@ -377,7 +377,8 @@ export default function Carte({
   emprise: [number, number, number, number] | null;
   centrage: Centrage | null;
   chargement: boolean;
-  surClic: (id: string) => void;
+  /** Parcelle choisie au clic : `origine` « suivi » si c'est le signe d'une parcelle suivie (statistiques d'usage). */
+  surClic: (id: string, origine: "carte" | "suivi") => void;
   /**
    * Parcelle de la ligne survolée dans la liste : mise en évidence comme sous la souris, avec une flèche au bord de la
    * carte quand elle est hors de la partie visible.
@@ -470,7 +471,7 @@ export default function Carte({
       // point cliqué dans son contour.
       const [lon, lat] = f.geometry.type === "Point" ? (f.geometry.coordinates as [number, number]) : [e.lngLat.lng, e.lngLat.lat];
       clic.current = { id, lon, lat };
-      surClicRef.current(id);
+      surClicRef.current(id, f.layer.id === "suivis" ? "suivi" : "carte");
     });
     // Survol à la souris sur la carte : mis en évidence ici, et signalé à la liste à chaque changement de parcelle.
     const survolerALaSouris = (id: string | null, rond: Rond | null) => {
