@@ -229,9 +229,6 @@ a { color: inherit; text-underline-offset: 2px; }
 .legende .segment-echelle { height: 26px; margin: 0 0 8px; }
 .legende .segment-echelle button { font-size: 11.5px; padding: 0 8px; }
 .legende .segment-echelle button:disabled { color: var(--discret); cursor: default; }
-.legende .carre.hors { background: transparent; border: 1px solid #8a8a83; }
-.legende .carre.selection { background: transparent; border: 2.5px solid #000; }
-.legende p { margin: 6px 0 0; color: var(--discret); max-width: 360px; font-size: 11.5px; }
 .legende-suivi { margin-top: 6px !important; padding-top: 6px !important; border-top: 1px solid var(--bord); }
 .legende .rond-position { width: 12px; height: 12px; border-radius: 50%; background: #000; border: 2.5px solid #fff; box-shadow: 0 0 0 1px #000; flex: none; margin: 0 2px; }
 .fonds { position: absolute; z-index: 4; right: 12px; top: 12px; }
@@ -498,7 +495,6 @@ a { color: inherit; text-underline-offset: 2px; }
 
   .legende { left: 8px; bottom: 46px; min-width: 0; max-width: calc(100% - 16px); font-size: 11px; padding: 7px 9px; } /* au-dessus de l'attribution (2 lignes) */
   .legende[open] { width: 300px; }
-  .legende p { display: none; }
   .fonds { top: 8px; right: 8px; }
   .maplibregl-ctrl-top-right { top: 44px; }
 

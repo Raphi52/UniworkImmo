@@ -22,9 +22,44 @@ export const ZOOM_TUILES = 14; // l'API ne sert pas de tuile de parcelles en des
 const COUCHE = { source: "parcelles", sourceLayer: "parcelles" } as const;
 const VIDE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
-/** Couleur des parcelles du résultat (état « r » des tuiles), transparente hors résultat. */
-const couleurTuiles = (echelle: Echelle) => ["case", ["boolean", ["feature-state", "r"], false], expressionCouleur(echelle, ["to-number", ["feature-state", "note"], 0]), "rgba(0,0,0,0)"];
+/** Parcelle sous la souris (état « survol » des tuiles, posé par survoler). */
+const SURVOL = ["boolean", ["feature-state", "survol"], false];
+
+/** Couleur des parcelles du résultat (état « r » des tuiles) ; hors résultat, transparente, grisée au survol. */
+const couleurTuiles = (echelle: Echelle) => [
+  "case",
+  ["boolean", ["feature-state", "r"], false],
+  expressionCouleur(echelle, ["to-number", ["feature-state", "note"], 0]),
+  SURVOL,
+  "rgba(20,20,20,0.14)",
+  "rgba(0,0,0,0)",
+];
 const couleurPoints = (echelle: Echelle) => expressionCouleur(echelle, ["get", "note"]);
+/** Rond survolé : couleur de sa note ; blanc sous un signe de suivi hors résultat (pas de note). */
+const couleurSurvol = (echelle: Echelle) => ["case", ["has", "note"], couleurPoints(echelle), "#fff"];
+
+/**
+ * Survol de la carte : la parcelle sous la souris est mise en évidence (état « survol » des tuiles, zoom 14 et plus)
+ * et son rond (point du résultat ou signe de suivi) est redessiné, agrandi et cerclé de noir, au-dessus des autres
+ * (source « survol » d'un seul point : un état posé sur la couche des points le laisserait sous ses voisins).
+ * `fs` : objets sous la souris, le plus haut d'abord ; vide = plus rien de survolé. Ne fait rien si la parcelle
+ * survolée n'a pas changé. L'identifiant survolé est recopié dans data-survol (tests).
+ */
+function survoler(m: maplibregl.Map, etat: { current: string | null }, el: HTMLElement | null, fs: maplibregl.MapGeoJSONFeature[]) {
+  const f = fs[0];
+  const id = typeof f?.properties?.id === "string" ? f.properties.id : null;
+  if (id === etat.current) return;
+  if (etat.current) m.setFeatureState({ ...COUCHE, id: etat.current }, { survol: false });
+  etat.current = id;
+  if (id) m.setFeatureState({ ...COUCHE, id }, { survol: true });
+  const note = fs.find((x) => x.layer.id === "resultats-points" && x.properties?.id === id)?.properties.note;
+  (m.getSource("survol") as GeoJSONSource).setData(
+    f?.geometry.type === "Point"
+      ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: f.geometry, properties: note == null ? {} : { note } }] }
+      : VIDE,
+  );
+  el?.setAttribute("data-survol", id ?? "");
+}
 
 /**
  * Signe d'un statut de suivi, dessiné au canevas (aucune police ni image distante : le style n'a pas de « glyphs »).
@@ -96,6 +131,7 @@ function style(origine: string): StyleSpecification {
       },
       resultats: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       suivis: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      survol: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       position: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
     layers: [
@@ -109,7 +145,7 @@ function style(origine: string): StyleSpecification {
         "source-layer": "parcelles",
         paint: {
           "fill-color": couleurTuiles(ECHELLE_ABSOLUE) as never,
-          "fill-opacity": 0.8,
+          "fill-opacity": ["case", SURVOL, 0.95, 0.8] as never,
         },
       },
       {
@@ -120,6 +156,17 @@ function style(origine: string): StyleSpecification {
         paint: {
           "line-color": ["case", ["boolean", ["feature-state", "r"], false], "rgba(20,20,20,0.55)", "rgba(70,70,70,0.4)"],
           "line-width": ["interpolate", ["linear"], ["zoom"], 14, 0.3, 17, 0.9, 19, 1.4],
+        },
+      },
+      {
+        // Parcelle survolée : contour noir, plus fin que celui de la sélection (dessiné par-dessus).
+        id: "parcelles-survol",
+        type: "line",
+        source: "parcelles",
+        "source-layer": "parcelles",
+        paint: {
+          "line-color": "#000",
+          "line-width": ["case", SURVOL, 2, 0] as never,
         },
       },
       {
@@ -142,6 +189,18 @@ function style(origine: string): StyleSpecification {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2.5, 12, 4, 14, 6],
           "circle-stroke-color": "rgba(20,20,20,0.75)",
           "circle-stroke-width": 0.7,
+        },
+      },
+      {
+        // Rond survolé (survoler) : agrandi, cerclé de noir, sous l'anneau de la sélection et les signes de suivi.
+        id: "survol-rond",
+        type: "circle",
+        source: "survol",
+        paint: {
+          "circle-color": couleurSurvol(ECHELLE_ABSOLUE) as never,
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 6, 12, 8, 15, 10.5, 18, 12],
+          "circle-stroke-color": "#000",
+          "circle-stroke-width": 2.5,
         },
       },
       {
@@ -231,11 +290,11 @@ export default function Carte({
   const carte = useRef<maplibregl.Map | null>(null);
   const [prete, setPrete] = useState(false);
   const [fond, setFond] = useState<"plan" | "ortho">("plan");
-  const [zoom, setZoom] = useState(12);
   // Téléphone : la légende part repliée (elle couvrirait le tiers de la carte) ; un toucher la déplie.
   const [petitEcran] = useState(() => window.matchMedia("(max-width: 760px)").matches);
   const surClicRef = useRef(surClic);
   const selectionPrecedente = useRef<string | null>(null);
+  const survol = useRef<string | null>(null);
 
   useEffect(() => {
     surClicRef.current = surClic;
@@ -261,7 +320,6 @@ export default function Carte({
       const c = m.getCenter();
       conteneur.current?.setAttribute("data-centre", `${c.lng.toFixed(6)},${c.lat.toFixed(6)}`);
       conteneur.current?.setAttribute("data-zoom", m.getZoom().toFixed(2));
-      setZoom(m.getZoom());
     };
     m.on("load", () => {
       for (const st of STATUTS) m.addImage(`suivi-${st.code}`, iconeSuivi(st.code), { pixelRatio: 2 });
@@ -285,9 +343,11 @@ export default function Carte({
       if (typeof id === "string") surClicRef.current(id);
     });
     m.on("mousemove", (e) => {
-      const touche = m.queryRenderedFeatures(e.point, { layers: couches.filter((c) => m.getLayer(c)) }).length > 0;
-      m.getCanvas().style.cursor = touche ? "pointer" : "";
+      const sous = m.queryRenderedFeatures(e.point, { layers: couches.filter((c) => m.getLayer(c)) });
+      m.getCanvas().style.cursor = sous.length > 0 ? "pointer" : "";
+      survoler(m, survol, conteneur.current, sous);
     });
+    m.on("mouseout", () => survoler(m, survol, conteneur.current, []));
     carte.current = m;
     return () => {
       m.remove();
@@ -300,6 +360,8 @@ export default function Carte({
   useEffect(() => {
     const m = carte.current;
     if (!m || !prete) return;
+    // Nouveau résultat : le survol repart de zéro (le rond survolé peut en être sorti) ; la souris le repose au mouvement suivant.
+    survoler(m, survol, conteneur.current, []);
     m.removeFeatureState(COUCHE);
     const liste = points ?? [];
     for (const [id, note] of liste) m.setFeatureState({ ...COUCHE, id }, { r: true, note });
@@ -321,6 +383,7 @@ export default function Carte({
     if (!m || !prete) return;
     m.setPaintProperty("parcelles-note", "fill-color", couleurTuiles(echelle));
     m.setPaintProperty("resultats-points", "circle-color", couleurPoints(echelle));
+    m.setPaintProperty("survol-rond", "circle-color", couleurSurvol(echelle));
   }, [echelle, prete]);
 
   useEffect(() => {
@@ -386,8 +449,6 @@ export default function Carte({
     m.setLayoutProperty("ortho", "visibility", fond === "ortho" ? "visible" : "none");
   }, [fond, prete]);
 
-  const sousTuiles = zoom < ZOOM_TUILES;
-  const nbNotes = points?.length ?? 0;
   const relativeImpossible = echelle.mode === "absolue" && new Set(points?.map((p) => p[1])).size < 2;
   const statutsVus = STATUTS.filter((st) => suivis.some((x) => x.statut === st.code));
   return (
@@ -445,22 +506,14 @@ export default function Carte({
             </li>
           ))}
         </ul>
-        <ul className="cles-carte" aria-label="Signes de la carte">
-          <li>
-            <span className="carre hors" />
-            Hors du résultat filtré
-          </li>
-          <li>
-            <span className="carre selection" />
-            Parcelle sélectionnée
-          </li>
-          {position && (
+        {position && (
+          <ul className="cles-carte" aria-label="Signes de la carte">
             <li>
               <span className="rond-position" />
               Votre position
             </li>
-          )}
-        </ul>
+          </ul>
+        )}
         {statutsVus.length > 0 && (
           <ul className="legende-suivi" aria-label="Mon suivi">
             {statutsVus.map((st) => (
@@ -471,16 +524,6 @@ export default function Carte({
             ))}
           </ul>
         )}
-        <p>
-          {echelle.mode === "relative"
-            ? `Classes par quantiles des ${nombre(nbNotes)} notes du résultat, bornes réelles. `
-            : nbNotes > 0
-              ? "Classes fixes de 20 points. "
-              : ""}
-          {sousTuiles
-            ? `Zoom ${Math.floor(zoom)} : un point par parcelle retenue. Contours visibles à partir du zoom ${ZOOM_TUILES}.`
-            : "Contours du cadastre, couleur seulement pour les parcelles retenues."}
-        </p>
       </details>
     </div>
   );
