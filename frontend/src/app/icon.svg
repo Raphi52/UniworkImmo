@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Icône d'onglet (Next la publie via app/icon.svg) : tuile anthracite de la marque, maison pleine lisible à 16 px. -->
+  <rect width="32" height="32" rx="7" fill="#1b1b19"/>
+  <path d="M16 6.5 26 14.8V25.5H6V14.8Z" fill="#ffffff"/>
+  <rect x="13.6" y="18.5" width="4.8" height="7" rx="0.6" fill="#1b1b19"/>
+</svg>
